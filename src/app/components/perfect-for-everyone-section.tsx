@@ -1,84 +1,79 @@
-import { motion } from "motion/react";
-import { GraduationCap, Briefcase, Laptop, Search } from "lucide-react";
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
+import { Card, StickerBadge } from './ui/card';
+import { SectionHeader } from './ui/section-header';
+import { ResumeRenderer } from './resume-renderer';
+import { SAMPLE_RESUME } from '../data/resume-model';
 
-const userTypes = [
-    {
-        icon: <GraduationCap className="w-10 h-10 text-primary" />,
-        title: "Freshers",
-        description: "Create your first professional resume and apply confidently for your first job."
-    },
-    {
-        icon: <Briefcase className="w-10 h-10 text-primary" />,
-        title: "Working Professionals",
-        description: "Upgrade your resume to grow your career and switch to better opportunities."
-    },
-    {
-        icon: <Laptop className="w-10 h-10 text-primary" />,
-        title: "Freelancers",
-        description: "Build impressive resumes and proposals to win more clients."
-    },
-    {
-        icon: <Search className="w-10 h-10 text-primary" />,
-        title: "Students",
-        description: "Make clean resumes for internships, placements, and academic applications."
-    }
+const AUDIENCES = [
+  {
+    role: 'Freshers & Students',
+    templateId: 'fresher-first',
+    templateName: 'Fresher First',
+    note: 'Promotes Education and Projects above Work Experience.',
+  },
+  {
+    role: 'IT & Software',
+    templateId: 'tech-minimal',
+    templateName: 'Tech Minimal',
+    note: 'Groups skills cleanly into Languages, Frameworks, and Tools.',
+  },
+  {
+    role: 'Experienced Professionals',
+    templateId: 'executive-ats',
+    templateName: 'Executive ATS',
+    note: 'Adds a plain-text Core Competencies block for 8+ years careers.',
+  },
+  {
+    role: 'Career Switchers',
+    templateId: 'corporate-sans',
+    templateName: 'Corporate Sans',
+    note: 'Clean left-aligned hierarchy that highlights transferable impact.',
+  },
 ];
 
 export function PerfectForEveryoneSection() {
-    return (
-        <section className="bg-app-bg py-16 lg:py-24 transition-colors duration-300">
-            <div className="mx-auto max-w-7xl px-6 lg:px-8">
-                {/* Header */}
-                <div className="text-center mb-12">
-                    <motion.h2
-                        initial={{ opacity: 0, y: 20 }}
-                        whileInView={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.5 }}
-                        viewport={{ once: true }}
-                        className="text-3xl lg:text-4xl font-bold text-text-main mb-4"
+  return (
+    <section className="py-20 bg-white border-y-2 border-ink">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+        <SectionHeader
+          sticker="WHO IT'S FOR"
+          title="Tailored structure for every career stage"
+          subtitle="Pick a starting layout built for your experience level, then customize freely."
+        />
+
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {AUDIENCES.map((item) => (
+            <Link key={item.role} to={`/builder?template=${item.templateId}`} className="group block h-full">
+              <Card shadow="sm" hoverLift className="p-4 h-full flex flex-col justify-between gap-4">
+                <div className="space-y-3">
+                  <div className="bg-paper border-2 border-ink rounded-[12px] h-[170px] p-2.5 overflow-hidden flex justify-center">
+                    <div
+                      className="pointer-events-none select-none origin-top"
+                      style={{ transform: 'scale(0.20)', width: '210mm', height: '297mm' }}
                     >
-                        Perfect for Everyone
-                    </motion.h2>
-                    <motion.p
-                        initial={{ opacity: 0, y: 20 }}
-                        whileInView={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.5, delay: 0.1 }}
-                        viewport={{ once: true }}
-                        className="text-lg text-text-muted max-w-2xl mx-auto"
-                    >
-                        Rume AI is designed to help everyone create a job-ready resume in minutes.
-                    </motion.p>
+                      <ResumeRenderer data={SAMPLE_RESUME} templateId={item.templateId} />
+                    </div>
+                  </div>
+                  <StickerBadge tone="white" rotate="rotate-0">
+                    {item.templateName}
+                  </StickerBadge>
+                  <h3 className="font-display text-base font-bold text-ink group-hover:text-navy">
+                    {item.role}
+                  </h3>
+                  <p className="text-xs text-ink-muted leading-relaxed">{item.note}</p>
                 </div>
 
-                {/* Cards Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                    {userTypes.map((item, index) => (
-                        <motion.div
-                            key={item.title}
-                            initial={{ opacity: 0, y: 30 }}
-                            whileInView={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.5, delay: index * 0.1 }}
-                            viewport={{ once: true }}
-                            className="bg-surface rounded-xl p-8 shadow-lg border border-border-main hover:shadow-xl hover:border-primary/30 transition-all duration-300 group"
-                        >
-                            {/* Icon */}
-                            <div className="mb-6 transform group-hover:scale-110 transition-transform duration-300">
-                                {item.icon}
-                            </div>
-
-                            {/* Title */}
-                            <h3 className="text-xl font-bold text-text-main mb-3">
-                                {item.title}
-                            </h3>
-
-                            {/* Description */}
-                            <p className="text-text-muted text-sm leading-relaxed">
-                                {item.description}
-                            </p>
-                        </motion.div>
-                    ))}
+                <div className="flex items-center gap-1 text-xs font-semibold text-navy pt-2 border-t border-ink/15">
+                  <span>Start with {item.templateName}</span>
+                  <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
                 </div>
-            </div>
-        </section>
-    );
+              </Card>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
 }

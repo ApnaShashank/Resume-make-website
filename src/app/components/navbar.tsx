@@ -1,113 +1,117 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { FileText, Menu, X, Sun, Moon } from 'lucide-react';
-import { useTheme } from '../../context/ThemeContext';
+import { Menu, X } from 'lucide-react';
+import { Button } from './ui/button';
 
 const NAV_LINKS = [
   { label: 'Templates', to: '/templates' },
   { label: 'ATS Checker', to: '/checker' },
   { label: 'Builder', to: '/builder' },
-  { label: 'Dashboard', to: '/dashboard' },
+  { label: 'Help', to: '/help' },
 ];
 
+export function BrandLogo() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <rect x="2" y="2" width="28" height="28" rx="8" fill="#1F3864" stroke="#101828" strokeWidth="2" />
+      <path
+        d="M9.5 7.5H18L22.5 12V24.5H9.5V7.5Z"
+        fill="#FFFFFF"
+        stroke="#101828"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <path d="M17.5 7.5V12.5H22.5" stroke="#101828" strokeWidth="1.5" strokeLinejoin="round" />
+      <path
+        d="M12.5 17.5L14.8 19.8L19.5 14.8"
+        stroke="#0E9F6E"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function Navbar() {
-  const { isDarkMode, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const location = useLocation();
+  const { pathname } = useLocation();
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        <Link to="/" className="flex items-center gap-2.5 shrink-0">
-          <div className="w-9 h-9 rounded-lg bg-[#1F3864] flex items-center justify-center text-white">
-            <FileText className="w-5 h-5" />
-          </div>
-          <span className="text-base sm:text-lg font-bold tracking-tight text-[#0F172A] dark:text-white">
-            Resume Maker
-          </span>
-        </Link>
-
-        {/* Desktop Nav */}
-        <nav aria-label="Main navigation" className="hidden md:flex items-center gap-6">
-          {NAV_LINKS.map((item) => {
-            const active = location.pathname === item.to;
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={`text-sm font-medium transition-colors ${
-                  active
-                    ? 'text-[#1F3864] dark:text-blue-400 font-semibold'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white'
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="hidden md:flex items-center gap-3">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Toggle color theme"
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900 min-h-[40px] min-w-[40px] flex items-center justify-center"
-          >
-            {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
-          <Link
-            to="/builder"
-            className="inline-flex items-center justify-center px-4 py-2 min-h-[40px] rounded-lg bg-[#1F3864] hover:bg-[#16294a] text-white text-sm font-semibold transition-colors"
-          >
-            Build my resume
+    <header className="fixed top-4 inset-x-0 z-50 px-4">
+      <div className="max-w-[1200px] mx-auto">
+        <div className="bg-white border-2 border-ink rounded-full shadow-[4px_4px_0_#101828] px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <Link to="/" className="flex items-center gap-2.5 shrink-0">
+            <BrandLogo />
+            <span className="font-display font-bold text-base sm:text-lg tracking-tight text-ink">
+              Resume Maker
+            </span>
           </Link>
-        </div>
 
-        {/* Mobile Controls */}
-        <div className="flex md:hidden items-center gap-2">
+          <nav aria-label="Main navigation" className="hidden md:flex items-center gap-7">
+            {NAV_LINKS.map((item) => {
+              const active = pathname === item.to;
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className="relative py-1 text-sm font-semibold text-ink hover:text-navy transition-colors"
+                >
+                  {item.label}
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 right-0 -bottom-0.5 h-1.5 bg-tag border border-ink rounded-full -rotate-1"
+                    />
+                  )}
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="hidden md:flex items-center gap-3">
+            <Button to="/builder" variant="primary" size="sm">
+              Build my resume
+            </Button>
+          </div>
+
           <button
             type="button"
-            onClick={toggleTheme}
-            aria-label="Toggle color theme"
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 min-h-[44px] min-w-[44px] flex items-center justify-center"
-          >
-            {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileOpen((o) => !o)}
+            onClick={() => setMobileOpen((v) => !v)}
             aria-label="Toggle navigation menu"
             aria-expanded={mobileOpen}
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 min-h-[44px] min-w-[44px] flex items-center justify-center"
+            className="md:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full border-2 border-ink bg-paper text-ink"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
-      </div>
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-3 space-y-1">
-          {NAV_LINKS.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              onClick={() => setMobileOpen(false)}
-              className="flex items-center min-h-[44px] px-3 rounded-lg text-sm font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900"
-            >
-              {item.label}
-            </Link>
-          ))}
-          <Link
-            to="/builder"
-            onClick={() => setMobileOpen(false)}
-            className="mt-2 flex items-center justify-center min-h-[44px] rounded-xl bg-[#1F3864] text-white text-sm font-semibold"
-          >
-            Build my resume
-          </Link>
-        </div>
-      )}
+        {/* Mobile Full-Width Sheet Under Pill */}
+        {mobileOpen && (
+          <div className="md:hidden mt-3 bg-white border-2 border-ink rounded-[16px] shadow-[6px_6px_0_#101828] p-4 space-y-2">
+            {NAV_LINKS.map((item) => {
+              const active = pathname === item.to;
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  onClick={() => setMobileOpen(false)}
+                  className={`flex items-center justify-between min-h-[44px] px-4 rounded-[12px] text-sm font-semibold border-2 ${
+                    active ? 'bg-tag border-ink text-ink' : 'border-transparent text-ink hover:bg-paper'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+            <div className="pt-2">
+              <Button to="/builder" variant="primary" className="w-full" onClick={() => setMobileOpen(false)}>
+                Build my resume
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
     </header>
   );
 }

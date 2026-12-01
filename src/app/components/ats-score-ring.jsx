@@ -8,13 +8,7 @@ export function AtsScoreRing({ score = 0, band, size = 84, strokeWidth = 7 }) {
 
   const strokeColor =
     band?.color ||
-    (clamped >= 90
-      ? '#15803D'
-      : clamped >= 75
-        ? '#16A34A'
-        : clamped >= 50
-          ? '#D97706'
-          : '#DC2626');
+    (clamped >= 75 ? '#0E9F6E' : clamped >= 50 ? '#D97706' : '#DC2626');
 
   const label =
     band?.label ||
@@ -33,7 +27,7 @@ export function AtsScoreRing({ score = 0, band, size = 84, strokeWidth = 7 }) {
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#E2E8F0"
+          stroke="#FAF8F4"
           strokeWidth={strokeWidth}
         />
         <circle
@@ -50,10 +44,8 @@ export function AtsScoreRing({ score = 0, band, size = 84, strokeWidth = 7 }) {
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="text-xl font-bold leading-none text-slate-900 dark:text-white">{clamped}</span>
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mt-0.5">
-          / 100
-        </span>
+        <span className="font-display text-xl font-extrabold leading-none text-ink">{clamped}</span>
+        <span className="text-[10px] font-bold uppercase tracking-wide text-ink-muted mt-0.5">/ 100</span>
       </div>
     </div>
   );

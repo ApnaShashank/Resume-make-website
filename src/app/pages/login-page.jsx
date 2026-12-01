@@ -1,103 +1,133 @@
-import { Link } from 'react-router-dom';
-import { ArrowLeft, Github, Chrome } from 'lucide-react';
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { CheckCircle2, ArrowRight } from 'lucide-react';
+import { BrandLogo } from '../components/navbar';
+import { Card } from '../components/ui/card';
+import { Button } from '../components/ui/button';
+import { ResumeRenderer } from '../components/resume-renderer';
+import { SAMPLE_RESUME } from '../data/resume-model';
+import { setStoredUser } from '../utils/resume-storage';
+
+const INPUT_CLASS =
+  'w-full min-h-[44px] px-3.5 py-2 rounded-[10px] border-[1.5px] border-ink bg-white text-sm text-ink focus:outline-none focus:ring-2 focus:ring-navy';
 
 export default function LoginPage() {
-    return (
-        <div className="min-h-screen bg-gray-50 grid lg:grid-cols-2">
-            {/* Left: Branding */}
-            <div className="hidden lg:flex flex-col justify-between bg-blue-600 p-12 text-white relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-96 h-96 bg-white/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
-                <div className="absolute bottom-0 left-0 w-96 h-96 bg-white/10 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2" />
+  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
 
-                <div className="relative">
-                    <Link to="/" className="flex items-center gap-2 text-white/80 hover:text-white transition-colors w-fit">
-                        <ArrowLeft className="w-5 h-5" /> Back to Home
-                    </Link>
-                </div>
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setStoredUser({ email: email.trim() || 'user@resumemaker.app' });
+    navigate('/dashboard');
+  };
 
-                <div className="relative">
-                    <img src="/logo.png" alt="Logo" className="w-20 h-20 object-contain mb-6 bg-white rounded-2xl p-2 shadow-xl" />
-                    <h1 className="text-4xl font-bold mb-4">Start Building Your Future</h1>
-                    <p className="text-blue-100 text-lg max-w-md">
-                        Join thousands of professionals who have landed their dream jobs with our smart resume builder.
-                    </p>
-                </div>
+  return (
+    <div className="min-h-screen bg-paper text-ink grid lg:grid-cols-2">
+      {/* Left: Form Card */}
+      <div className="flex items-center justify-center p-6 sm:p-10">
+        <div className="w-full max-w-md space-y-6">
+          <Link to="/" className="inline-flex items-center gap-2.5">
+            <BrandLogo />
+            <span className="font-display font-bold text-lg text-ink">Resume Maker</span>
+          </Link>
 
-                <div className="relative text-sm text-blue-200">
-                    © 2026 Resume Maker. All rights reserved.
-                </div>
+          <Card shadow="lg" className="p-6 sm:p-8 space-y-5">
+            <div>
+              <h1 className="font-display text-2xl font-extrabold text-ink">Sign in</h1>
+              <p className="text-sm text-ink-muted mt-1">
+                Access your saved resumes across sessions.
+              </p>
             </div>
 
-            {/* Right: Form */}
-            <div className="flex items-center justify-center p-8">
-                <div className="w-full max-w-md space-y-8">
-                    <div className="lg:hidden text-center mb-8">
-                        <img src="/logo.png" alt="Logo" className="w-12 h-12 object-contain mx-auto mb-4" />
-                        <h2 className="text-2xl font-bold text-gray-900">Sign in to your account</h2>
-                    </div>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="login-email" className="block text-xs font-bold text-ink mb-1">
+                  Email
+                </label>
+                <input
+                  id="login-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className={INPUT_CLASS}
+                />
+              </div>
 
-                    <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100">
-                        <h2 className="text-2xl font-bold text-gray-900 mb-6 hidden lg:block">Welcome back</h2>
+              <div>
+                <label htmlFor="login-password" className="block text-xs font-bold text-ink mb-1">
+                  Password
+                </label>
+                <input
+                  id="login-password"
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className={INPUT_CLASS}
+                />
+              </div>
 
-                        <form className="space-y-6">
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">Email address</label>
-                                <input
-                                    type="email"
-                                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
-                                    placeholder="name@example.com"
-                                />
-                            </div>
+              <Button type="submit" variant="primary" className="w-full">
+                Sign in <ArrowRight className="w-4 h-4" />
+              </Button>
+            </form>
 
-                            <div>
-                                <div className="flex justify-between mb-1">
-                                    <label className="block text-sm font-medium text-gray-700">Password</label>
-                                    <a href="#" className="text-sm text-blue-600 hover:text-blue-700 font-medium">Forgot password?</a>
-                                </div>
-                                <input
-                                    type="password"
-                                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
-                                    placeholder="••••••••"
-                                />
-                            </div>
-
-                            <Link
-                                to="/dashboard"
-                                className="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors"
-                            >
-                                Sign in
-                            </Link>
-                        </form>
-
-                        <div className="mt-8">
-                            <div className="relative">
-                                <div className="absolute inset-0 flex items-center">
-                                    <div className="w-full border-t border-gray-200" />
-                                </div>
-                                <div className="relative flex justify-center text-sm">
-                                    <span className="px-2 bg-white text-gray-500">Or continue with</span>
-                                </div>
-                            </div>
-
-                            <div className="mt-6 grid grid-cols-2 gap-4">
-                                <button className="flex items-center justify-center px-4 py-2 border border-gray-300 rounded-lg shadow-sm bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
-                                    <Github className="w-5 h-5 mr-2" /> GitHub
-                                </button>
-                                <button className="flex items-center justify-center px-4 py-2 border border-gray-300 rounded-lg shadow-sm bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
-                                    <Chrome className="w-5 h-5 mr-2 text-blue-500" /> Google
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <p className="text-center text-sm text-gray-600">
-                        Don't have an account?{' '}
-                        <a href="#" className="font-medium text-blue-600 hover:text-blue-500">
-                            Sign up for free
-                        </a>
-                    </p>
-                </div>
+            <div className="relative flex items-center py-1">
+              <div className="flex-grow border-t border-ink/20" />
+              <span className="px-3 text-xs font-semibold text-ink-muted">OR</span>
+              <div className="flex-grow border-t border-ink/20" />
             </div>
+
+            <Button
+              variant="secondary"
+              className="w-full"
+              onClick={() => {
+                setStoredUser({ email: 'google-user@resumemaker.app' });
+                navigate('/dashboard');
+              }}
+            >
+              Continue with Google
+            </Button>
+
+            <p className="text-[11px] text-ink-muted text-center leading-relaxed">
+              No sign-up is required to build or check resumes. Signing in simply saves your workspace profile locally.
+            </p>
+          </Card>
         </div>
-    );
+      </div>
+
+      {/* Right: Ink Panel */}
+      <div className="hidden lg:flex bg-ink-band text-white border-l-2 border-ink p-12 flex-col justify-between">
+        <div className="space-y-6 max-w-md">
+          <h2 className="font-display text-3xl font-extrabold leading-tight">
+            Built for ATS parsers. Readable by humans.
+          </h2>
+          <ul className="space-y-3 text-sm text-slate-300">
+            <li className="flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-good shrink-0 mt-0.5" />
+              <span>6 single-column ATS-Safe templates + 2 clearly marked Visual options</span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-good shrink-0 mt-0.5" />
+              <span>Computed 100-point ATS score with job description keyword matching</span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-good shrink-0 mt-0.5" />
+              <span>Real selectable-text PDF and styled DOCX downloads</span>
+            </li>
+          </ul>
+        </div>
+
+        <div className="bg-white border-2 border-ink rounded-[16px] shadow-[6px_6px_0_#FFB800] h-[300px] overflow-hidden p-3 pointer-events-none">
+          <div style={{ transform: 'scale(0.36)', transformOrigin: 'top left', width: '210mm' }}>
+            <ResumeRenderer data={SAMPLE_RESUME} templateId="harvard-classic" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }

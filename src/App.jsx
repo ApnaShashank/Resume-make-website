@@ -1,6 +1,5 @@
 import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
-import { ThemeProvider } from './context/ThemeContext';
 import LandingPage from './app/pages/landing-page';
 
 const ResumeBuilderPage = lazy(() => import('./app/builder/page'));
@@ -18,7 +17,7 @@ const ROUTE_META = {
   '/': {
     title: 'Resume Maker — Free ATS-Friendly Resume Builder',
     description:
-      'Resumes that get past the robot, then impress the human. Real ATS scoring, job description keyword matching, and text-based PDF/DOCX export.',
+      'A resume that beats the robot, then wins the human. Free ATS-safe templates, real computed ATS score, and text-based PDF/DOCX exports.',
   },
   '/builder': {
     title: 'ATS Resume Builder — Resume Maker',
@@ -26,18 +25,42 @@ const ROUTE_META = {
       'Build an ATS-safe resume with live preview, real-time computed ATS score, and text-based PDF & DOCX downloads.',
   },
   '/templates': {
-    title: 'ATS-Safe & Visual Resume Templates — Resume Maker',
+    title: 'Templates — Resume Maker',
     description:
-      'Browse 6 single-column ATS-Safe templates and 2 Visual templates with live rendered previews.',
+      'Pick a template that passes the machine first. 6 ATS-Safe single-column templates and 2 Visual templates.',
   },
   '/checker': {
-    title: 'Free ATS Resume Checker — Resume Maker',
+    title: 'ATS Resume Checker — Resume Maker',
     description:
-      'Upload your PDF/DOCX or paste resume text to get a computed ATS score, issue list, and plain-text Parse Preview.',
+      'Check your resume the way the ATS sees it. Upload PDF/DOCX or paste text for a computed ATS score and Parse Preview.',
   },
   '/dashboard': {
     title: 'My Resumes — Resume Maker',
-    description: 'Manage, duplicate, and tailor your saved resumes.',
+    description: 'Manage, duplicate, and export your saved resumes.',
+  },
+  '/login': {
+    title: 'Sign In — Resume Maker',
+    description: 'Sign in to access your Resume Maker workspace.',
+  },
+  '/enhance': {
+    title: 'AI Resume Enhancer — Resume Maker',
+    description: 'Refine your summary and bullet points with AI writing suggestions.',
+  },
+  '/help': {
+    title: 'Help Center — Resume Maker',
+    description: 'Frequently asked questions about ATS formatting, PDF/DOCX exports, and scoring.',
+  },
+  '/contact': {
+    title: 'Contact Us — Resume Maker',
+    description: 'Get in touch with the Resume Maker team.',
+  },
+  '/privacy': {
+    title: 'Privacy Policy — Resume Maker',
+    description: 'How Resume Maker handles local drafts and temporary resume parsing.',
+  },
+  '/terms': {
+    title: 'Terms of Service — Resume Maker',
+    description: 'Terms of service for Resume Maker.',
   },
 };
 
@@ -56,37 +79,33 @@ function RouteMetadataUpdater() {
 
 function PageLoader() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-slate-950 text-slate-600 dark:text-slate-300 text-sm">
+    <div className="min-h-screen flex items-center justify-center bg-paper text-ink font-medium text-sm">
       Loading...
     </div>
   );
 }
 
-function App() {
+export default function App() {
   return (
-    <ThemeProvider>
-      <Router>
-        <RouteMetadataUpdater />
-        <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 font-sans text-[#0F172A] dark:text-slate-100">
-          <Suspense fallback={<PageLoader />}>
-            <Routes>
-              <Route path="/" element={<LandingPage />} />
-              <Route path="/builder" element={<ResumeBuilderPage />} />
-              <Route path="/templates" element={<TemplatesPage />} />
-              <Route path="/checker" element={<CheckerPage />} />
-              <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/enhance" element={<AiResumeBuilderPage />} />
-              <Route path="/help" element={<HelpCenterPage />} />
-              <Route path="/privacy" element={<PrivacyPolicyPage />} />
-              <Route path="/terms" element={<TermsOfServicePage />} />
-              <Route path="/contact" element={<ContactUsPage />} />
-            </Routes>
-          </Suspense>
-        </div>
-      </Router>
-    </ThemeProvider>
+    <Router>
+      <RouteMetadataUpdater />
+      <div className="min-h-screen bg-paper font-sans text-ink">
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/builder" element={<ResumeBuilderPage />} />
+            <Route path="/templates" element={<TemplatesPage />} />
+            <Route path="/checker" element={<CheckerPage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/enhance" element={<AiResumeBuilderPage />} />
+            <Route path="/help" element={<HelpCenterPage />} />
+            <Route path="/privacy" element={<PrivacyPolicyPage />} />
+            <Route path="/terms" element={<TermsOfServicePage />} />
+            <Route path="/contact" element={<ContactUsPage />} />
+          </Routes>
+        </Suspense>
+      </div>
+    </Router>
   );
 }
-
-export default App;

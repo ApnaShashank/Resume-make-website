@@ -1,8 +1,11 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Upload, FileText, ArrowRight, Loader2, Sparkles } from 'lucide-react';
+import { Upload, FileText, ArrowRight, Loader2 } from 'lucide-react';
 import { Navbar } from '../components/navbar';
 import { Footer } from '../components/footer';
+import { SectionHeader } from '../components/ui/section-header';
+import { Card } from '../components/ui/card';
+import { Button } from '../components/ui/button';
 import { AtsScorePanel } from '../components/ats-score-panel';
 import { ParsePreviewModal } from '../components/parse-preview-modal';
 import { computeATSScore } from '../utils/ats-score';
@@ -15,7 +18,9 @@ function parsePlainTextClient(text) {
   const phone = (text.match(/(?:\+?\d{1,3}[\s-]?)?\(?\d{3,5}\)?[\s.-]?\d{3,5}[\s.-]?\d{4}/) || [])[0] || '';
   const fullName = lines.find((l) => l.length > 2 && l.length < 45 && !/@|http|resume/i.test(l)) || '';
 
-  const skillsMatch = text.match(/(?:skills|technologies|competencies)[:\s]*\n?([\s\S]{3,600}?)(?=\n\s*(?:experience|education|projects|certifications|awards|$))/i);
+  const skillsMatch = text.match(
+    /(?:skills|technologies|competencies)[:\s]*\n?([\s\S]{3,600}?)(?=\n\s*(?:experience|education|projects|certifications|awards|$))/i
+  );
   const skills = skillsMatch
     ? skillsMatch[1]
         .split(/[,•|\n]+/)
@@ -24,10 +29,14 @@ function parsePlainTextClient(text) {
         .slice(0, 20)
     : [];
 
-  const summaryMatch = text.match(/(?:professional\s*summary|summary|profile)[:\s]*\n?([\s\S]{20,500}?)(?=\n\s*(?:experience|work\s*experience|education|skills|projects|$))/i);
+  const summaryMatch = text.match(
+    /(?:professional\s*summary|summary|profile)[:\s]*\n?([\s\S]{20,500}?)(?=\n\s*(?:experience|work\s*experience|education|skills|projects|$))/i
+  );
   const summary = summaryMatch ? summaryMatch[1].replace(/\n+/g, ' ').trim() : '';
 
-  const expMatch = text.match(/(?:work\s*experience|experience|employment)[:\s]*\n?([\s\S]+?)(?=\n\s*(?:education|skills|projects|certifications|awards|$))/i);
+  const expMatch = text.match(
+    /(?:work\s*experience|experience|employment)[:\s]*\n?([\s\S]+?)(?=\n\s*(?:education|skills|projects|certifications|awards|$))/i
+  );
   const experience = [];
   if (expMatch) {
     const blocks = expMatch[1].split(/\n{2,}/).filter((b) => b.trim().length > 10);
@@ -47,7 +56,9 @@ function parsePlainTextClient(text) {
     }
   }
 
-  const eduMatch = text.match(/(?:education|academic)[:\s]*\n?([\s\S]+?)(?=\n\s*(?:experience|skills|projects|certifications|awards|$))/i);
+  const eduMatch = text.match(
+    /(?:education|academic)[:\s]*\n?([\s\S]+?)(?=\n\s*(?:experience|skills|projects|certifications|awards|$))/i
+  );
   const education = [];
   if (eduMatch) {
     const elines = eduMatch[1].split('\n').map((l) => l.trim()).filter(Boolean);
@@ -67,9 +78,7 @@ function parsePlainTextClient(text) {
 
 async function extractTextClientFallback(file) {
   const ext = file.name.split('.').pop()?.toLowerCase();
-  if (ext === 'txt') {
-    return await file.text();
-  }
+  if (ext === 'txt') return await file.text();
   if (ext === 'docx') {
     const mammoth = await import('mammoth');
     const arrayBuffer = await file.arrayBuffer();
@@ -78,8 +87,10 @@ async function extractTextClientFallback(file) {
   }
   if (ext === 'pdf') {
     const pdfjsLib = await import('pdfjs-dist');
-    const workerUrl = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
-    pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+      'pdfjs-dist/build/pdf.worker.min.mjs',
+      import.meta.url
+    ).toString();
     const data = new Uint8Array(await file.arrayBuffer());
     const pdf = await pdfjsLib.getDocument({ data }).promise;
     const pages = [];
@@ -90,11 +101,12 @@ async function extractTextClientFallback(file) {
     }
     return pages.join('\n');
   }
-  throw new Error('Unsupported file format for browser extraction.');
+  throw new Error('Unsupported file format.');
 }
 
 export default function CheckerPage() {
   const navigate = useNavigate();
+  const [inputMode, setInputMode] = useState('upload'); // 'upload' | 'paste'
   const [pastedText, setPastedText] = useState('');
   const [jobDescription, setJobDescription] = useState('');
   const [parsedData, setParsedData] = useState(null);
@@ -107,8 +119,7 @@ export default function CheckerPage() {
     return computeATSScore(parsedData, 'harvard-classic', jobDescription);
   }, [parsedData, jobDescription]);
 
-  const handleFileUpload = async (e) => {
-    const file = e.target.files?.[0];
+  const processFile = async (file) => {
     if (!file) return;
     setIsLoading(true);
     setError('');
@@ -124,149 +135,154 @@ export default function CheckerPage() {
           if (json.rawText) setPastedText(json.rawText);
         }
       } catch {
-        // Fallback to client-side extraction when backend is offline
+        // Fallback to browser extraction
       }
 
       if (!data) {
         const rawText = await extractTextClientFallback(file);
-        if (!rawText.trim()) {
-          throw new Error('Could not extract text from this file.');
-        }
+        if (!rawText.trim()) throw new Error('Could not extract text from this file.');
         setPastedText(rawText);
         data = parsePlainTextClient(rawText);
       }
-
       setParsedData(data);
     } catch (err) {
       setError(err.message || 'Failed to parse resume file.');
     } finally {
       setIsLoading(false);
-      e.target.value = '';
     }
   };
 
   const handleCheckPastedText = () => {
     if (!pastedText.trim()) {
-      setError('Paste your resume text or upload a PDF/DOCX file first.');
+      setError('Paste your resume text first.');
       return;
     }
     setError('');
     setParsedData(parsePlainTextClient(pastedText));
   };
 
-  const handleFixInBuilder = () => {
-    navigate('/builder', {
-      state: {
-        initialData: parsedData,
-        templateId: 'harvard-classic',
-      },
-    });
-  };
-
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-[#0F172A] dark:text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-paper text-ink flex flex-col">
       <Navbar />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <div className="max-w-3xl mb-8">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-200/70 dark:bg-slate-800 text-xs font-semibold text-[#1F3864] dark:text-blue-300 mb-3">
-            <Sparkles className="w-3.5 h-3.5" /> Free ATS Resume Checker
-          </span>
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#0F172A] dark:text-white">
-            Check your resume against real ATS rules
-          </h1>
-          <p className="mt-3 text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-            Upload a PDF/DOCX or paste your resume text. We compute your ATS score, surface formatting and content issues, and show you the exact text an ATS reads — no login required.
-          </p>
-        </div>
+      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-28 sm:pt-32 pb-16 space-y-10">
+        <SectionHeader
+          sticker="FREE CHECKER"
+          title="Check your resume the way the ATS sees it"
+          subtitle="Upload a PDF/DOCX or paste resume text for a computed ATS score, issue list, and Parse Preview — no login required."
+        />
 
-        <div className="grid lg:grid-cols-12 gap-6">
-          {/* Input Column */}
+        <div className="grid lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-5 space-y-4">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
-              <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-6 text-center cursor-pointer hover:border-[#1F3864] hover:bg-slate-50 dark:hover:bg-slate-950 transition-colors">
-                {isLoading ? (
-                  <Loader2 className="w-8 h-8 text-[#1F3864] animate-spin mb-2" />
-                ) : (
-                  <Upload className="w-8 h-8 text-[#1F3864] dark:text-blue-400 mb-2" />
-                )}
-                <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                  {isLoading ? 'Parsing resume...' : 'Upload PDF, DOCX, or TXT'}
-                </span>
-                <span className="text-xs text-slate-500 mt-1">Uploaded files are deleted immediately after parsing</span>
-                <input
-                  type="file"
-                  accept=".pdf,.docx,.doc,.txt"
-                  onChange={handleFileUpload}
-                  className="sr-only"
-                />
-              </label>
-
-              <div className="relative flex py-1 items-center">
-                <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
-                <span className="shrink mx-3 text-xs font-medium text-slate-400">OR PASTE TEXT</span>
-                <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+            <Card shadow="sm" className="p-5 space-y-4">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setInputMode('upload')}
+                  className={`min-h-[40px] rounded-[10px] border-2 border-ink text-xs font-bold cursor-pointer ${
+                    inputMode === 'upload' ? 'bg-navy text-white' : 'bg-paper text-ink'
+                  }`}
+                >
+                  Upload File
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputMode('paste')}
+                  className={`min-h-[40px] rounded-[10px] border-2 border-ink text-xs font-bold cursor-pointer ${
+                    inputMode === 'paste' ? 'bg-navy text-white' : 'bg-paper text-ink'
+                  }`}
+                >
+                  or Paste Text
+                </button>
               </div>
 
-              <div>
-                <label htmlFor="checker-paste" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Resume Text
+              {inputMode === 'upload' ? (
+                <label
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const f = e.dataTransfer.files?.[0];
+                    if (f) processFile(f);
+                  }}
+                  className="flex flex-col items-center justify-center border-2 border-dashed border-ink rounded-[14px] bg-paper p-8 text-center cursor-pointer hover:bg-tag/20 transition-colors"
+                >
+                  {isLoading ? (
+                    <Loader2 className="w-8 h-8 text-navy animate-spin mb-2" />
+                  ) : (
+                    <Upload className="w-8 h-8 text-navy mb-2" />
+                  )}
+                  <span className="font-display text-sm font-bold text-ink">
+                    {isLoading ? 'Parsing resume...' : 'Drag & drop PDF, DOCX, or TXT'}
+                  </span>
+                  <span className="text-xs text-ink-muted mt-1">
+                    Or click to browse • Deleted immediately after parsing
+                  </span>
+                  <input
+                    type="file"
+                    accept=".pdf,.docx,.doc,.txt"
+                    onChange={(e) => {
+                      processFile(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                    className="sr-only"
+                  />
                 </label>
-                <textarea
-                  id="checker-paste"
-                  rows={7}
-                  value={pastedText}
-                  onChange={(e) => setPastedText(e.target.value)}
-                  placeholder="Paste your resume text here..."
-                  className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#1F3864]"
-                />
-              </div>
+              ) : (
+                <div className="space-y-3">
+                  <textarea
+                    rows={8}
+                    value={pastedText}
+                    onChange={(e) => setPastedText(e.target.value)}
+                    placeholder="Paste your resume text here..."
+                    className="w-full p-3 rounded-[10px] border-[1.5px] border-ink bg-paper text-xs text-ink focus:outline-none focus:ring-2 focus:ring-navy"
+                  />
+                  <Button variant="primary" className="w-full" onClick={handleCheckPastedText}>
+                    Check ATS Score
+                  </Button>
+                </div>
+              )}
 
               <div>
-                <label htmlFor="checker-jd" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Optional: Target Job Description
+                <label htmlFor="checker-jd" className="block text-xs font-bold text-ink mb-1">
+                  Optional: Paste Job Description
                 </label>
                 <textarea
                   id="checker-jd"
                   rows={4}
                   value={jobDescription}
                   onChange={(e) => setJobDescription(e.target.value)}
-                  placeholder="Paste the job description to get a targeted JD keyword match score..."
-                  className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#1F3864]"
+                  placeholder="Paste the job description to match keywords..."
+                  className="w-full p-3 rounded-[10px] border-[1.5px] border-ink bg-paper text-xs text-ink focus:outline-none focus:ring-2 focus:ring-navy"
                 />
               </div>
 
-              {error && <p className="text-xs text-red-600 font-medium">{error}</p>}
-
-              <button
-                type="button"
-                onClick={handleCheckPastedText}
-                className="w-full min-h-[44px] rounded-xl bg-[#1F3864] hover:bg-[#16294a] text-white text-sm font-semibold"
-              >
-                Check ATS Score
-              </button>
-            </div>
+              {error && <p className="text-xs font-bold text-danger">{error}</p>}
+            </Card>
           </div>
 
-          {/* Results Column */}
           <div className="lg:col-span-7">
             {analysis ? (
               <div className="space-y-4">
-                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
+                <Card shadow="sm" className="p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-sm font-bold text-slate-900 dark:text-white">Ready to fix these issues?</h2>
-                    <p className="text-xs text-slate-500">
-                      Open this resume in our builder with an ATS-Safe template applied.
+                    <h2 className="font-display text-base font-bold text-ink">
+                      Fix everything in the Builder
+                    </h2>
+                    <p className="text-xs text-ink-muted">
+                      Loads your parsed resume into Harvard Classic (ATS-Safe) ready to edit.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleFixInBuilder}
-                    className="min-h-[44px] px-4 rounded-xl bg-[#1F3864] hover:bg-[#16294a] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  <Button
+                    variant="primary"
+                    onClick={() =>
+                      navigate('/builder', {
+                        state: { initialData: parsedData, templateId: 'harvard-classic' },
+                      })
+                    }
                   >
-                    Fix in Builder <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
+                    Fix everything in the Builder <ArrowRight className="w-4 h-4" />
+                  </Button>
+                </Card>
 
                 <AtsScorePanel
                   analysis={analysis}
@@ -277,13 +293,13 @@ export default function CheckerPage() {
                 />
               </div>
             ) : (
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center flex flex-col items-center justify-center min-h-[360px]">
-                <FileText className="w-12 h-12 text-slate-300 dark:text-slate-700 mb-3" />
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">Your ATS report will appear here</h2>
-                <p className="text-xs text-slate-500 max-w-sm mt-1 leading-relaxed">
-                  Upload a PDF/DOCX or paste your resume text on the left to inspect your computed score, missing keywords, and Parse Preview.
+              <Card shadow="sm" className="p-10 text-center flex flex-col items-center justify-center min-h-[360px]">
+                <FileText className="w-12 h-12 text-ink/30 mb-3" />
+                <h2 className="font-display text-lg font-bold text-ink">Your ATS report will appear here</h2>
+                <p className="text-sm text-ink-muted max-w-sm mt-1 leading-relaxed">
+                  Upload a PDF/DOCX or paste resume text on the left to inspect your computed score, issues, and Parse Preview.
                 </p>
-              </div>
+              </Card>
             )}
           </div>
         </div>

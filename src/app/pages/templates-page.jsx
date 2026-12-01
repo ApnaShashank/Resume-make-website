@@ -1,132 +1,106 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { CheckCircle2, AlertTriangle } from 'lucide-react';
 import { Navbar } from '../components/navbar';
 import { Footer } from '../components/footer';
+import { SectionHeader } from '../components/ui/section-header';
+import { TemplateCard } from '../components/ui/template-card';
+import { Card, StickerBadge } from '../components/ui/card';
 import { TEMPLATES } from '../data/templates';
-import { SAMPLE_RESUME } from '../data/resume-model';
-import { ResumeRenderer } from '../components/resume-renderer';
 
-const TYPE_FILTERS = ['All', 'ATS-Safe', 'Visual'];
-const PROFESSION_FILTERS = ['All Roles', 'Fresher', 'IT/Software', 'Sales & Marketing', 'Operations', 'Executive'];
+const FILTERS = [
+  { id: 'All', label: 'All' },
+  { id: 'ATS-Safe', label: 'ATS-Safe' },
+  { id: 'Visual', label: 'Visual' },
+  { id: 'Fresher', label: 'Fresher' },
+  { id: 'IT/Software', label: 'IT' },
+  { id: 'Executive', label: 'Executive' },
+];
 
 export default function TemplatesPage() {
-  const [typeFilter, setTypeFilter] = useState('All');
-  const [professionFilter, setProfessionFilter] = useState('All Roles');
+  const [activeFilter, setActiveFilter] = useState('All');
 
   const filtered = TEMPLATES.filter((t) => {
-    const matchesType =
-      typeFilter === 'All' ||
-      (typeFilter === 'ATS-Safe' && t.isATS) ||
-      (typeFilter === 'Visual' && !t.isATS);
-    const matchesRole =
-      professionFilter === 'All Roles' || t.professions.includes(professionFilter);
-    return matchesType && matchesRole;
+    if (activeFilter === 'All') return true;
+    if (activeFilter === 'ATS-Safe') return t.isATS;
+    if (activeFilter === 'Visual') return !t.isATS;
+    return t.professions.includes(activeFilter);
   });
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-[#0F172A] dark:text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-paper text-ink flex flex-col">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="max-w-3xl mb-8">
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#0F172A] dark:text-white">
-            Resume Templates
-          </h1>
-          <p className="mt-3 text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-            Every ATS-Safe template uses a single-column layout, standard headings, and real selectable text. Visual templates are clearly marked for direct email or portfolio sharing.
-          </p>
-        </div>
+      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-28 sm:pt-32 pb-16 space-y-10">
+        <SectionHeader
+          sticker="8 TEMPLATES"
+          title="Pick a template that passes the machine first"
+          subtitle="All 6 ATS-Safe templates share one clean single-column structure; 2 Visual templates are clearly marked for direct email or portfolio sharing."
+        />
 
-        {/* Filter Chips */}
-        <div className="space-y-3 mb-8">
-          <div className="flex flex-wrap gap-2">
-            {TYPE_FILTERS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setTypeFilter(f)}
-                className={`min-h-[40px] px-4 rounded-full text-xs font-semibold border transition-colors ${
-                  typeFilter === f
-                    ? 'bg-[#1F3864] text-white border-[#1F3864]'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-[#1F3864]'
-                }`}
-              >
-                {f}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {PROFESSION_FILTERS.map((role) => (
-              <button
-                key={role}
-                type="button"
-                onClick={() => setProfessionFilter(role)}
-                className={`min-h-[36px] px-3.5 rounded-full text-xs font-medium border transition-colors ${
-                  professionFilter === role
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white'
-                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                }`}
-              >
-                {role}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Template Grid */}
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filtered.map((tpl) => (
-            <Link
-              key={tpl.id}
-              to={`/builder?template=${tpl.id}`}
-              className="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden hover:border-[#1F3864] hover:shadow-md transition-all flex flex-col"
-            >
-              {/* Rendered Live Thumbnail */}
-              <div className="bg-slate-100 dark:bg-slate-950 p-4 border-b border-slate-200 dark:border-slate-800 flex justify-center overflow-hidden h-[290px]">
-                <div
-                  className="pointer-events-none select-none shadow-sm origin-top"
-                  style={{ transform: 'scale(0.32)', width: '210mm', height: '297mm' }}
+        {/* Sticky Filter Bar */}
+        <div className="sticky top-22 z-30 flex justify-start">
+          <div className="bg-white border-2 border-ink rounded-full shadow-[4px_4px_0_#101828] p-1.5 flex flex-wrap gap-1.5">
+            {FILTERS.map((f) => {
+              const active = activeFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setActiveFilter(f.id)}
+                  className={`min-h-[38px] px-4 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                    active ? 'bg-navy text-white' : 'text-ink hover:bg-paper'
+                  }`}
                 >
-                  <ResumeRenderer data={SAMPLE_RESUME} templateId={tpl.id} />
-                </div>
-              </div>
-
-              <div className="p-5 flex-1 flex flex-col justify-between gap-3">
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <h2 className="text-base font-bold text-[#0F172A] dark:text-white group-hover:text-[#1F3864] dark:group-hover:text-blue-400">
-                      {tpl.name}
-                    </h2>
-                    {tpl.isATS ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                        <CheckCircle2 className="w-3 h-3" /> ATS-Safe
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
-                        <AlertTriangle className="w-3 h-3" /> Visual
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    {tpl.bestFor}
-                  </p>
-                  {!tpl.isATS && (
-                    <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-1.5 font-medium">
-                      For email or portfolio sharing — not recommended for ATS job portals.
-                    </p>
-                  )}
-                </div>
-
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-semibold text-[#1F3864] dark:text-blue-400">
-                  <span>Use this template</span>
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                </div>
-              </div>
-            </Link>
-          ))}
+                  {f.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
+
+        {/* Animated Template Grid */}
+        <motion.div layout className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filtered.map((tpl) => (
+            <motion.div key={tpl.id} layout transition={{ duration: 0.2 }}>
+              <TemplateCard template={tpl} />
+            </motion.div>
+          ))}
+        </motion.div>
+
+        {/* ATS-Safe vs Visual Comparison Strip */}
+        <section className="pt-8">
+          <h2 className="font-display text-2xl font-extrabold text-ink mb-5">
+            ATS-Safe vs Visual — which should you use?
+          </h2>
+          <div className="grid md:grid-cols-2 gap-6">
+            <Card shadow="sm" className="p-6 space-y-3">
+              <div className="flex items-center gap-2">
+                <StickerBadge tone="good" rotate="rotate-0">ATS-SAFE</StickerBadge>
+                <span className="font-display font-bold text-base text-ink">Online job portals</span>
+              </div>
+              <p className="text-sm text-ink-muted leading-relaxed">
+                Use an ATS-Safe template whenever you upload a resume to Workday, Taleo, iCIMS, Greenhouse, Lever, Naukri, or LinkedIn Easy Apply. Single-column text ensures nothing gets scrambled.
+              </p>
+              <div className="flex items-center gap-2 text-xs font-semibold text-good">
+                <CheckCircle2 className="w-4 h-4" /> Single column • Standard headings • Real text
+              </div>
+            </Card>
+
+            <Card shadow="sm" className="p-6 space-y-3">
+              <div className="flex items-center gap-2">
+                <StickerBadge tone="tag" rotate="rotate-0">VISUAL</StickerBadge>
+                <span className="font-display font-bold text-base text-ink">Direct email &amp; walk-ins</span>
+              </div>
+              <p className="text-sm text-ink-muted leading-relaxed">
+                Use Modern Sidebar or Creative Studio only when emailing a recruiter directly, attaching to a design portfolio, or handing out printed copies in person.
+              </p>
+              <div className="flex items-center gap-2 text-xs font-semibold text-warn">
+                <AlertTriangle className="w-4 h-4" /> Sidebars &amp; banners can confuse automated ATS parsers
+              </div>
+            </Card>
+          </div>
+        </section>
       </main>
 
       <Footer />

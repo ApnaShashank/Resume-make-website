@@ -1,83 +1,120 @@
-import { motion } from "motion/react";
-import { ArrowRight, PlayCircle } from "lucide-react";
-import { Link } from "react-router-dom";
-import RotatingText from "./ui/RotatingText";
+import React, { useState, useEffect, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Button } from './ui/button';
+import { StickerBadge } from './ui/card';
+import { ResumeRenderer } from './resume-renderer';
+import { SAMPLE_RESUME } from '../data/resume-model';
+import { computeATSScore } from '../utils/ats-score';
+
+const ROTATING_WORDS = ['robot', 'parser', 'screener'];
+const MARQUEE_TEXT =
+  'SINGLE-COLUMN • ATS-SAFE TEMPLATES • PDF + DOCX • JD KEYWORD MATCH • PARSE PREVIEW • ';
 
 export function HeroSection() {
-    return (
-        <section className="relative overflow-hidden bg-app-bg pt-24 pb-16 lg:pt-32 lg:pb-24 transition-colors duration-300">
-            <div className="mx-auto max-w-7xl px-6 lg:px-8">
-                <div className="grid lg:grid-cols-2 gap-12 items-center">
-                    {/* Left Content */}
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.6 }}
-                    >
-                        <h1 className="text-5xl lg:text-6xl font-bold text-text-main mb-6 leading-tight">
-                            Create Professional Resumes That Get You{" "}
-                            <RotatingText
-                                texts={['Hired', 'Noticed', 'Selected', 'Success']}
-                                mainClassName="px-3 sm:px-3 md:px-4 bg-primary text-white overflow-hidden py-0.5 sm:py-1 md:py-2 justify-center rounded-lg inline-flex min-w-[180px] align-middle ml-2"
-                                staggerFrom={"last"}
-                                initial={{ y: "100%" }}
-                                animate={{ y: 0 }}
-                                exit={{ y: "-120%" }}
-                                staggerDuration={0.025}
-                                splitLevelClassName="overflow-hidden pb-0.5 sm:pb-1 md:pb-1"
-                                transition={{ type: "spring", damping: 30, stiffness: 400 }}
-                                rotationInterval={2000}
-                            />
-                        </h1>
+  const [wordIndex, setWordIndex] = useState(0);
 
-                        <p className="text-xl text-text-muted mb-8 leading-relaxed">
-                            Smart resume builder for freshers and professionals with dynamic sections,
-                            live preview, and ATS-friendly templates. Build your perfect resume in minutes.
-                        </p>
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setWordIndex((i) => (i + 1) % ROTATING_WORDS.length);
+    }, 2400);
+    return () => clearInterval(timer);
+  }, []);
 
-                        <div className="flex flex-col sm:flex-row gap-4">
-                            <Link
-                                to="/builder"
-                                className="inline-flex items-center justify-center px-8 py-4 bg-primary text-white rounded-lg hover:opacity-90 transition-all shadow-lg shadow-primary/30 hover:shadow-xl hover:shadow-primary/40 font-semibold"
-                            >
-                                Create Your Resume
-                                <ArrowRight className="ml-2 h-5 w-5" />
-                            </Link>
+  const sampleAnalysis = useMemo(
+    () => computeATSScore(SAMPLE_RESUME, 'harvard-classic', ''),
+    []
+  );
 
-                            <Link
-                                to="/enhance"
-                                className="inline-flex items-center justify-center px-8 py-4 bg-surface text-text-main border-2 border-border-main rounded-lg hover:border-primary transition-colors font-semibold shadow-sm"
-                            >
-                                <PlayCircle className="mr-2 h-5 w-5" />
-                                Enhance Resume
-                            </Link>
-                        </div>
-                    </motion.div>
+  return (
+    <section className="bg-paper-dots border-b-2 border-ink pt-28 sm:pt-32 overflow-hidden">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+        {/* Centred Hero Copy */}
+        <div className="max-w-3xl mx-auto text-center space-y-6">
+          <div>
+            <StickerBadge tone="tag" rotate="-rotate-2">
+              FREE • NO SIGN-UP TO START
+            </StickerBadge>
+          </div>
 
-                    {/* Right Visual */}
-                    <motion.div
-                        initial={{ opacity: 0, x: 20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ duration: 0.6, delay: 0.2 }}
-                        className="relative"
-                    >
-                        <div className="relative">
-                            {/* Background decoration */}
-                            <div className="absolute -top-8 -right-8 w-72 h-72 bg-primary/10 rounded-full blur-3xl opacity-50" />
-                            <div className="absolute -bottom-8 -left-8 w-72 h-72 bg-secondary/10 rounded-full blur-3xl opacity-50" />
+          <h1 className="font-display font-extrabold tracking-tight text-ink leading-[1.08] text-[clamp(2.35rem,5.2vw,4rem)]">
+            A resume that beats the{' '}
+            <span className="inline-block bg-tag text-ink border-2 border-ink rounded-full px-4 py-0.5 -rotate-2 shadow-[4px_4px_0_#101828] align-baseline">
+              <AnimatePresence mode="wait">
+                <motion.span
+                  key={ROTATING_WORDS[wordIndex]}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2 }}
+                  className="inline-block"
+                >
+                  {ROTATING_WORDS[wordIndex]}
+                </motion.span>
+              </AnimatePresence>
+            </span>
+            , then wins the human.
+          </h1>
 
-                            {/* Resume mockup */}
-                            <div className="relative bg-surface rounded-2xl shadow-2xl p-4 border border-border-main hover:border-primary/50 transition-colors duration-300">
-                                <img
-                                    src="/hero-resume.png"
-                                    alt="Professional Resume Preview"
-                                    className="w-full rounded-lg shadow-md"
-                                />
-                            </div>
-                        </div>
-                    </motion.div>
-                </div>
+          <p className="text-base sm:text-lg text-ink-muted max-w-2xl mx-auto">
+            Single-column ATS-safe templates, a real computed score, and clean text-based PDF &amp; DOCX exports.
+          </p>
+
+          <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
+            <Button to="/builder" variant="primary" size="lg">
+              Build my resume free <ArrowRight className="w-4 h-4" />
+            </Button>
+            <Button to="/checker" variant="secondary" size="lg">
+              Check my ATS score
+            </Button>
+          </div>
+        </div>
+
+        {/* Fanned Stack of 3 Real Rendered Resume Cards */}
+        <div className="relative mt-14 sm:mt-16 max-w-4xl mx-auto h-[340px] sm:h-[420px] flex items-start justify-center">
+          {/* Left Tilted Card */}
+          <div
+            aria-hidden="true"
+            className="hidden sm:block absolute left-1/2 -translate-x-[108%] top-8 -rotate-6 bg-white border-2 border-ink rounded-[16px] shadow-[6px_6px_0_#101828] overflow-hidden w-[250px] h-[340px] pointer-events-none"
+          >
+            <div style={{ transform: 'scale(0.31)', transformOrigin: 'top left', width: '210mm' }}>
+              <ResumeRenderer data={SAMPLE_RESUME} templateId="corporate-sans" />
             </div>
-        </section>
-    );
+          </div>
+
+          {/* Right Tilted Card */}
+          <div
+            aria-hidden="true"
+            className="hidden sm:block absolute left-1/2 translate-x-[8%] top-8 rotate-6 bg-white border-2 border-ink rounded-[16px] shadow-[6px_6px_0_#101828] overflow-hidden w-[250px] h-[340px] pointer-events-none"
+          >
+            <div style={{ transform: 'scale(0.31)', transformOrigin: 'top left', width: '210mm' }}>
+              <ResumeRenderer data={SAMPLE_RESUME} templateId="tech-minimal" />
+            </div>
+          </div>
+
+          {/* Centre Featured Card (Harvard Classic) */}
+          <div className="relative z-10 bg-white border-2 border-ink rounded-[16px] shadow-[6px_6px_0_#101828] overflow-hidden w-[280px] sm:w-[310px] h-[330px] sm:h-[400px]">
+            <div style={{ transform: 'scale(0.37)', transformOrigin: 'top left', width: '210mm' }}>
+              <ResumeRenderer data={SAMPLE_RESUME} templateId="harvard-classic" />
+            </div>
+          </div>
+
+          {/* Floating Computed Score Sticker */}
+          <div className="absolute z-20 top-2 right-4 sm:right-[22%] rotate-3 bg-good text-white border-2 border-ink rounded-full px-4 py-2 shadow-[4px_4px_0_#101828] flex items-center gap-2 font-display font-bold text-sm">
+            <CheckCircle2 className="w-4 h-4" />
+            <span>ATS Score {sampleAnalysis.score}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Marquee Strip */}
+      <div className="bg-ink-band text-white border-t-2 border-ink py-3 overflow-hidden whitespace-nowrap">
+        <div className="inline-flex items-center gap-4 text-xs font-display font-bold tracking-widest uppercase">
+          <span>{MARQUEE_TEXT}</span>
+          <span>{MARQUEE_TEXT}</span>
+          <span>{MARQUEE_TEXT}</span>
+        </div>
+      </div>
+    </section>
+  );
 }
