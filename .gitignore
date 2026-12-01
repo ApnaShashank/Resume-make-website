@@ -23,3 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# User uploads (privacy)
+server/uploads/
+!server/uploads/.gitkeep

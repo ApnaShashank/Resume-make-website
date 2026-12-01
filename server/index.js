@@ -7,14 +7,35 @@ const Tesseract = require('tesseract.js');
 const path = require('path');
 const fs = require('fs');
 const cohereService = require('./cohere-service');
-const { Document, Packer, Paragraph, TextRun, HeadingLevel } = require('docx');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const UPLOAD_DIR = path.join(__dirname, 'uploads');
+const MAX_RETENTION_MS = 60 * 60 * 1000; // 1 hour max retention
+
+function purgeExpiredUploads() {
+    try {
+        if (!fs.existsSync(UPLOAD_DIR)) return;
+        const now = Date.now();
+        for (const entry of fs.readdirSync(UPLOAD_DIR)) {
+            if (entry === '.gitkeep') continue;
+            const fullPath = path.join(UPLOAD_DIR, entry);
+            const stat = fs.statSync(fullPath);
+            if (stat.isFile() && now - stat.mtimeMs > MAX_RETENTION_MS) {
+                fs.unlinkSync(fullPath);
+            }
+        }
+    } catch (err) {
+        console.error('Upload cleanup error:', err.message);
+    }
+}
+
+purgeExpiredUploads();
+setInterval(purgeExpiredUploads, 15 * 60 * 1000).unref();
 
 // Middleware
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 
 // API: AI Chat
 app.post('/api/ai-chat', async (req, res) => {
@@ -29,95 +50,21 @@ app.post('/api/ai-chat', async (req, res) => {
         res.json(response);
 
     } catch (error) {
-        console.error('Chat endpoint error:', error);
+        console.error('Chat endpoint error:', error.message);
         res.status(500).json({ error: 'Failed to process chat request' });
-    }
-});
-
-// API: Export to DOCX
-app.post('/api/export-docx', async (req, res) => {
-    try {
-        const resumeData = req.body;
-        
-        // Basic DOCX generation logic
-        const doc = new Document({
-            sections: [{
-                properties: {},
-                children: [
-                    new Paragraph({
-                        text: resumeData.personal?.fullName || "Resume",
-                        heading: HeadingLevel.TITLE,
-                    }),
-                    new Paragraph({
-                        text: `${resumeData.personal?.email || ''} | ${resumeData.personal?.phone || ''}`,
-                    }),
-                    new Paragraph({ text: "" }), // Spacer
-                    new Paragraph({
-                        text: "Summary",
-                        heading: HeadingLevel.HEADING_1,
-                    }),
-                    new Paragraph({
-                        text: resumeData.personal?.summary || "",
-                    }),
-                     // Experience Section
-                    new Paragraph({
-                        text: "Experience",
-                        heading: HeadingLevel.HEADING_1,
-                    }),
-                    ...(resumeData.experience || []).map(exp => [
-                        new Paragraph({
-                            text: `${exp.position} at ${exp.company}`,
-                            heading: HeadingLevel.HEADING_2,
-                        }),
-                        new Paragraph({
-                            text: exp.duration || '',
-                        }),
-                        new Paragraph({
-                            text: exp.description || '',
-                        }),
-                        new Paragraph({ text: "" }),
-                    ]).flat(),
-                     // Education Section
-                    new Paragraph({
-                        text: "Education",
-                        heading: HeadingLevel.HEADING_1,
-                    }),
-                    ...(resumeData.education || []).map(edu => [
-                        new Paragraph({
-                            text: `${edu.degree}, ${edu.school}`,
-                            heading: HeadingLevel.HEADING_2,
-                        }),
-                        new Paragraph({
-                            text: edu.year || '',
-                        }),
-                        new Paragraph({ text: "" }),
-                    ]).flat(),
-                ],
-            }],
-        });
-
-        const buffer = await Packer.toBuffer(doc);
-        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-        res.setHeader('Content-Disposition', `attachment; filename=resume.docx`);
-        res.send(buffer);
-
-    } catch (error) {
-        console.error('Export DOCX error:', error);
-        res.status(500).json({ error: 'Failed to generate DOCX' });
     }
 });
 
 // Configure multer for file uploads
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
-        const uploadDir = path.join(__dirname, 'uploads');
-        if (!fs.existsSync(uploadDir)) {
-            fs.mkdirSync(uploadDir, { recursive: true });
+        if (!fs.existsSync(UPLOAD_DIR)) {
+            fs.mkdirSync(UPLOAD_DIR, { recursive: true });
         }
-        cb(null, uploadDir);
+        cb(null, UPLOAD_DIR);
     },
     filename: (req, file, cb) => {
-        const uniqueName = `${Date.now()}-${file.originalname}`;
+        const uniqueName = `${Date.now()}-${path.basename(file.originalname)}`;
         cb(null, uniqueName);
     }
 });
@@ -138,16 +85,11 @@ const upload = multer({
 
 // Improved resume text parser
 function parseResumeText(text) {
-    console.log('\n📝 Starting resume parsing...');
-    console.log('Text preview (first 500 chars):', text.substring(0, 500));
-    
     const lines = text.split('\n').map(l => l.trim()).filter(l => l);
-    console.log(`Total lines: ${lines.length}`);
     
     // Extract email - improved pattern
     const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
     const email = emailMatch ? emailMatch[0] : '';
-    console.log('📧 Email found:', email || 'Not found');
     
     // Extract phone - multiple patterns
     let phone = '';
@@ -402,25 +344,19 @@ function extractFromTXT(filePath) {
 
 // Main API endpoint for resume parsing
 app.post('/api/parse-resume', upload.single('resume'), async (req, res) => {
+    const filePath = req.file?.path;
     try {
         if (!req.file) {
             return res.status(400).json({ error: 'No file uploaded' });
         }
 
-        const filePath = req.file.path;
         const ext = path.extname(req.file.originalname).toLowerCase();
         let extractedText = '';
-
-        console.log(`\n📥 Processing file: ${req.file.originalname} (${ext})`);
 
         // Extract text based on file type
         switch (ext) {
             case '.pdf':
                 extractedText = await extractFromPDF(filePath);
-                if (extractedText.trim().length < 50) {
-                    console.log('⚠️ PDF appears to be scanned or image-based. Text extraction limited.');
-                    console.log('💡 Tip: Try uploading a text-based PDF or DOCX for better results.');
-                }
                 break;
             case '.docx':
             case '.doc':
@@ -438,21 +374,12 @@ app.post('/api/parse-resume', upload.single('resume'), async (req, res) => {
                 return res.status(400).json({ error: 'Unsupported file type' });
         }
 
-        console.log(`📊 Extracted ${extractedText.length} characters from file`);
         if (extractedText.length === 0) {
-            console.warn('⚠️ No text extracted from file!');
             return res.status(400).json({ error: 'Could not extract text from file. The file may be corrupt or unsupported.' });
         }
-        
-        console.log('------- FULL EXTRACTED TEXT -------');
-        console.log(extractedText);
-        console.log('------- END OF TEXT -------\n');
 
         // Parse the extracted text
         const parsedData = parseResumeText(extractedText);
-
-        // Clean up uploaded file
-        fs.unlinkSync(filePath);
 
         res.json({
             success: true,
@@ -461,11 +388,16 @@ app.post('/api/parse-resume', upload.single('resume'), async (req, res) => {
         });
 
     } catch (error) {
-        console.error('❌ Error parsing resume:', error);
-        if (req.file && fs.existsSync(req.file.path)) {
-            fs.unlinkSync(req.file.path);
-        }
+        console.error('Error parsing resume:', error.message);
         res.status(500).json({ error: error.message || 'Failed to parse resume' });
+    } finally {
+        if (filePath && fs.existsSync(filePath)) {
+            try {
+                fs.unlinkSync(filePath);
+            } catch (_) {
+                // ignore cleanup error
+            }
+        }
     }
 });
 

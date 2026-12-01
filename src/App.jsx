@@ -1,56 +1,92 @@
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
-import { Navbar } from './app/components/navbar'
-import { HeroSection } from './app/components/hero-section'
-import { Footer } from './app/components/footer'
-import { SelectTemplateSection } from './app/components/select-template-section'
-import { PerfectForEveryoneSection } from './app/components/perfect-for-everyone-section'
-import ResumeBuilderPage from "./app/builder/page";
-import TemplatesPage from "./app/pages/templates-page";
-import LoginPage from "./app/pages/login-page";
-import DashboardPage from "./app/pages/dashboard-page";
-import AiResumeBuilderPage from "./app/pages/ai-resume-builder-page";
-import HelpCenterPage from "./app/pages/help-center-page";
-import PrivacyPolicyPage from "./app/pages/privacy-policy-page";
-import TermsOfServicePage from "./app/pages/terms-of-service-page";
-import ContactUsPage from "./app/pages/contact-us-page";
+import React, { Suspense, lazy, useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { ThemeProvider } from './context/ThemeContext';
+import LandingPage from './app/pages/landing-page';
 
-function LandingPage() {
-    return (
-        <>
-            <Navbar />
-            <main>
-                <HeroSection />
-                <SelectTemplateSection />
-                <PerfectForEveryoneSection />
-            </main>
-            <Footer />
-        </>
-    );
+const ResumeBuilderPage = lazy(() => import('./app/builder/page'));
+const TemplatesPage = lazy(() => import('./app/pages/templates-page'));
+const CheckerPage = lazy(() => import('./app/pages/checker-page'));
+const DashboardPage = lazy(() => import('./app/pages/dashboard-page'));
+const LoginPage = lazy(() => import('./app/pages/login-page'));
+const AiResumeBuilderPage = lazy(() => import('./app/pages/ai-resume-builder-page'));
+const HelpCenterPage = lazy(() => import('./app/pages/help-center-page'));
+const PrivacyPolicyPage = lazy(() => import('./app/pages/privacy-policy-page'));
+const TermsOfServicePage = lazy(() => import('./app/pages/terms-of-service-page'));
+const ContactUsPage = lazy(() => import('./app/pages/contact-us-page'));
+
+const ROUTE_META = {
+  '/': {
+    title: 'Resume Maker — Free ATS-Friendly Resume Builder',
+    description:
+      'Resumes that get past the robot, then impress the human. Real ATS scoring, job description keyword matching, and text-based PDF/DOCX export.',
+  },
+  '/builder': {
+    title: 'ATS Resume Builder — Resume Maker',
+    description:
+      'Build an ATS-safe resume with live preview, real-time computed ATS score, and text-based PDF & DOCX downloads.',
+  },
+  '/templates': {
+    title: 'ATS-Safe & Visual Resume Templates — Resume Maker',
+    description:
+      'Browse 6 single-column ATS-Safe templates and 2 Visual templates with live rendered previews.',
+  },
+  '/checker': {
+    title: 'Free ATS Resume Checker — Resume Maker',
+    description:
+      'Upload your PDF/DOCX or paste resume text to get a computed ATS score, issue list, and plain-text Parse Preview.',
+  },
+  '/dashboard': {
+    title: 'My Resumes — Resume Maker',
+    description: 'Manage, duplicate, and tailor your saved resumes.',
+  },
+};
+
+function RouteMetadataUpdater() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const meta = ROUTE_META[pathname] || ROUTE_META['/'];
+    document.title = meta.title;
+    const descEl = document.querySelector('meta[name="description"]');
+    if (descEl) {
+      descEl.setAttribute('content', meta.description);
+    }
+  }, [pathname]);
+  return null;
 }
 
-import { ThemeProvider } from './context/ThemeContext';
+function PageLoader() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-slate-950 text-slate-600 dark:text-slate-300 text-sm">
+      Loading...
+    </div>
+  );
+}
 
 function App() {
-    return (
-        <ThemeProvider>
-            <Router>
-                <div className="min-h-screen bg-app-bg font-sans text-text-main transition-colors duration-300">
-                    <Routes>
-                        <Route path="/" element={<LandingPage />} />
-                        <Route path="/builder" element={<ResumeBuilderPage />} />
-                        <Route path="/templates" element={<TemplatesPage />} />
-                        <Route path="/login" element={<LoginPage />} />
-                        <Route path="/dashboard" element={<DashboardPage />} />
-                        <Route path="/enhance" element={<AiResumeBuilderPage />} />
-                        <Route path="/help" element={<HelpCenterPage />} />
-                        <Route path="/privacy" element={<PrivacyPolicyPage />} />
-                        <Route path="/terms" element={<TermsOfServicePage />} />
-                        <Route path="/contact" element={<ContactUsPage />} />
-                    </Routes>
-                </div>
-            </Router>
-        </ThemeProvider>
-    )
+  return (
+    <ThemeProvider>
+      <Router>
+        <RouteMetadataUpdater />
+        <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 font-sans text-[#0F172A] dark:text-slate-100">
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/builder" element={<ResumeBuilderPage />} />
+              <Route path="/templates" element={<TemplatesPage />} />
+              <Route path="/checker" element={<CheckerPage />} />
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/enhance" element={<AiResumeBuilderPage />} />
+              <Route path="/help" element={<HelpCenterPage />} />
+              <Route path="/privacy" element={<PrivacyPolicyPage />} />
+              <Route path="/terms" element={<TermsOfServicePage />} />
+              <Route path="/contact" element={<ContactUsPage />} />
+            </Routes>
+          </Suspense>
+        </div>
+      </Router>
+    </ThemeProvider>
+  );
 }
 
-export default App
+export default App;

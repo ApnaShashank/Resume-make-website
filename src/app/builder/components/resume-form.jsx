@@ -1,599 +1,1085 @@
-import { Plus, Trash2, ChevronDown, ChevronUp, GripVertical, Image, X, Edit2, Check } from "lucide-react";
-import { useState, useRef } from "react";
-import { motion, AnimatePresence, Reorder } from "framer-motion";
+import React, { useState } from 'react';
+import {
+  Plus,
+  Trash2,
+  ChevronDown,
+  ChevronUp,
+  ArrowUp,
+  ArrowDown,
+  Sparkles,
+  Check,
+  X,
+  Edit2,
+  Image as ImageIcon,
+  Info,
+  Loader2,
+} from 'lucide-react';
+import { STANDARD_HEADINGS, DEFAULT_SECTION_ORDER } from '../../data/resume-model';
+import { parseBullets } from '../../components/resume-renderer';
+import { apiUrl } from '../../utils/api';
 
-// Default section configuration
-const defaultSections = [
-    { id: "personal", title: "Personal Information", isFixed: true },
-    { id: "experience", title: "Experience" },
-    { id: "education", title: "Education" },
-    { id: "skills", title: "Skills" },
-    { id: "projects", title: "Projects" },
-    { id: "certifications", title: "Certifications" },
-];
+const QUICK_VERBS = ['Built', 'Led', 'Improved', 'Reduced', 'Automated', 'Delivered', 'Engineered', 'Optimized'];
 
-export function ResumeForm({ data, updateData, mode }) {
-    const [expandedSection, setExpandedSection] = useState("personal");
-    const [sectionOrder, setSectionOrder] = useState(defaultSections);
-    const [editingTitle, setEditingTitle] = useState(null);
-    const [tempTitle, setTempTitle] = useState("");
-    const fileInputRef = useRef(null);
+const ROLE_SKILL_SUGGESTIONS = {
+  software: ['JavaScript', 'TypeScript', 'React', 'Node.js', 'Python', 'SQL', 'PostgreSQL', 'Docker', 'Git', 'REST APIs'],
+  data: ['Python', 'SQL', 'Pandas', 'Power BI', 'Tableau', 'Excel', 'Machine Learning', 'Statistics', 'BigQuery'],
+  marketing: ['SEO', 'Google Analytics', 'Content Marketing', 'SEM', 'HubSpot', 'Copywriting', 'Meta Ads', 'Email Marketing'],
+  operations: ['Excel', 'Process Improvement', 'Supply Chain', 'Project Management', 'SQL', 'ERP', 'Vendor Management', 'KPIs'],
+  default: ['Project Management', 'Communication', 'Excel', 'Data Analysis', 'SQL', 'Agile', 'Documentation'],
+};
 
-    const toggleSection = (section) => {
-        setExpandedSection(expandedSection === section ? null : section);
-    };
+function getSuggestedSkills(targetRole = '', jdKeywords = []) {
+  const fromJD = (jdKeywords || []).map((k) => k.term).slice(0, 8);
+  const roleLower = targetRole.toLowerCase();
+  let base = ROLE_SKILL_SUGGESTIONS.default;
+  if (/software|developer|engineer|frontend|backend|full.?stack|it/i.test(roleLower)) {
+    base = ROLE_SKILL_SUGGESTIONS.software;
+  } else if (/data|analyst|ml|ai|scientist/i.test(roleLower)) {
+    base = ROLE_SKILL_SUGGESTIONS.data;
+  } else if (/market|seo|growth|sales|brand/i.test(roleLower)) {
+    base = ROLE_SKILL_SUGGESTIONS.marketing;
+  } else if (/operat|supply|hr|admin|manager/i.test(roleLower)) {
+    base = ROLE_SKILL_SUGGESTIONS.operations;
+  }
+  return Array.from(new Set([...fromJD, ...base]));
+}
 
-    const handleChange = (section, field, value) => {
-        updateData((prev) => ({
-            ...prev,
-            [section]: {
-                ...prev[section],
-                [field]: value,
-            },
-        }));
-    };
+export function ResumeForm({
+  data,
+  updateData,
+  isVisualTemplate = false,
+  jdMissingKeywords = [],
+  activeSection,
+  onSelectSection,
+  wizardStepId = null,
+  onDeleteWithUndo,
+}) {
+  const [skillInput, setSkillInput] = useState('');
+  const [editingTitleId, setEditingTitleId] = useState(null);
+  const [tempTitle, setTempTitle] = useState('');
+  const [aiLoading, setAiLoading] = useState(null);
+  const [aiSuggestion, setAiSuggestion] = useState(null); // { target, index, text }
 
-    const handleArrayChange = (section, index, field, value) => {
-        updateData((prev) => {
-            const newArray = [...prev[section]];
-            newArray[index] = { ...newArray[index], [field]: value };
-            return { ...prev, [section]: newArray };
+  const sectionOrder =
+    Array.isArray(data.sectionOrder) && data.sectionOrder.length > 0
+      ? data.sectionOrder
+      : DEFAULT_SECTION_ORDER;
+
+  const updatePersonal = (field, value) => {
+    updateData((prev) => ({
+      ...prev,
+      personal: { ...prev.personal, [field]: value },
+    }));
+  };
+
+  const updateArrayItem = (section, index, field, value) => {
+    updateData((prev) => {
+      const next = [...(prev[section] || [])];
+      next[index] = { ...next[index], [field]: value };
+      return { ...prev, [section]: next };
+    });
+  };
+
+  const addArrayItem = (section, item) => {
+    updateData((prev) => ({
+      ...prev,
+      [section]: [...(prev[section] || []), item],
+    }));
+  };
+
+  const removeArrayItem = (section, index) => {
+    const removed = (data[section] || [])[index];
+    updateData((prev) => ({
+      ...prev,
+      [section]: (prev[section] || []).filter((_, i) => i !== index),
+    }));
+    if (onDeleteWithUndo && removed) {
+      onDeleteWithUndo(section, index, removed);
+    }
+  };
+
+  const moveSection = (sectionId, dir) => {
+    const idx = sectionOrder.indexOf(sectionId);
+    const swapIdx = idx + dir;
+    if (idx < 0 || swapIdx < 0 || swapIdx >= sectionOrder.length) return;
+    const next = [...sectionOrder];
+    [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
+    updateData((prev) => ({ ...prev, sectionOrder: next }));
+  };
+
+  const saveCustomTitle = (sectionId) => {
+    const cleaned = tempTitle.trim() || STANDARD_HEADINGS[sectionId];
+    updateData((prev) => ({
+      ...prev,
+      sectionTitles: { ...(prev.sectionTitles || STANDARD_HEADINGS), [sectionId]: cleaned },
+    }));
+    setEditingTitleId(null);
+  };
+
+  const addSkill = (raw) => {
+    const val = String(raw || '').trim();
+    if (!val) return;
+    const exists = (data.skills || []).some((s) => s.toLowerCase() === val.toLowerCase());
+    if (exists) return;
+    updateData((prev) => ({ ...prev, skills: [...(prev.skills || []), val] }));
+  };
+
+  const removeSkill = (idx) => {
+    updateData((prev) => ({
+      ...prev,
+      skills: (prev.skills || []).filter((_, i) => i !== idx),
+    }));
+  };
+
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = () => updatePersonal('photo', reader.result);
+    reader.readAsDataURL(file);
+  };
+
+  const requestAiHelp = async (target, index = null) => {
+    setAiLoading(`${target}-${index ?? 'main'}`);
+    try {
+      const prompt =
+        target === 'summary'
+          ? `Write a concise, ATS-friendly 2-3 sentence Professional Summary (180-320 characters, no first-person pronouns like I or my) for a ${data.targetRole || data.personal?.jobTitle || 'professional'} with skills: ${(data.skills || []).slice(0, 8).join(', ')}. Current draft: "${data.personal?.summary || ''}"`
+          : `Rewrite these experience notes into 3-4 strong ATS resume bullet points starting with action verbs and measurable impact for role "${data.experience?.[index]?.position || data.targetRole}". Notes: "${data.experience?.[index]?.description || ''}"`;
+
+      const res = await fetch(apiUrl('/api/ai-chat'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          history: [],
+          message: prompt,
+          currentResume: data,
+        }),
+      });
+      if (!res.ok) throw new Error('AI service unavailable');
+      const json = await res.json();
+      const text = json.reply || json.message || json.text || '';
+      if (text) {
+        setAiSuggestion({ target, index, text: text.trim() });
+      }
+    } catch {
+      // Fallback local helpful template if backend is offline
+      if (target === 'summary') {
+        const role = data.targetRole || data.personal?.jobTitle || 'Software Engineer';
+        const topSkills = (data.skills || []).slice(0, 4).join(', ') || 'modern web technologies';
+        setAiSuggestion({
+          target: 'summary',
+          index: null,
+          text: `${role} experienced in ${topSkills}. Proven track record of delivering reliable, measurable results and collaborating across engineering and product teams.`,
         });
-    };
+      } else {
+        setAiSuggestion({
+          target: 'experience',
+          index,
+          text: `• Built and shipped key features for ${data.experience?.[index]?.position || 'the team'}, improving delivery speed by 25%\n• Automated recurring workflows and resolved production issues, reducing manual effort by 30%\n• Collaborated with cross-functional stakeholders to deliver milestones on schedule`,
+        });
+      }
+    } finally {
+      setAiLoading(null);
+    }
+  };
 
-    const addItem = (section, initialItem) => {
-        updateData((prev) => ({
-            ...prev,
-            [section]: [...prev[section], initialItem],
-        }));
-    };
+  const applyAiSuggestion = () => {
+    if (!aiSuggestion) return;
+    if (aiSuggestion.target === 'summary') {
+      updatePersonal('summary', aiSuggestion.text);
+    } else if (aiSuggestion.target === 'experience' && aiSuggestion.index !== null) {
+      updateArrayItem('experience', aiSuggestion.index, 'description', aiSuggestion.text);
+    }
+    setAiSuggestion(null);
+  };
 
-    const removeItem = (section, index) => {
-        updateData((prev) => ({
-            ...prev,
-            [section]: prev[section].filter((_, i) => i !== index),
-        }));
-    };
+  const insertVerbIntoExperience = (idx, verb) => {
+    const current = data.experience?.[idx]?.description || '';
+    const prefix = current && !current.endsWith('\n') ? '\n' : '';
+    updateArrayItem('experience', idx, 'description', `${current}${prefix}• ${verb} `);
+  };
 
-    // Handle image upload
-    const handleImageUpload = (e) => {
-        const file = e.target.files[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                updateData((prev) => ({
-                    ...prev,
-                    personal: {
-                        ...prev.personal,
-                        photo: reader.result
-                    }
-                }));
-            };
-            reader.readAsDataURL(file);
-        }
-    };
+  const renderPersonalSection = () => (
+    <div id="section-personal" className="space-y-4">
+      <div className="grid sm:grid-cols-2 gap-3.5">
+        <div className="sm:col-span-2">
+          <label htmlFor="field-targetRole" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            Target Role / Job Title *
+          </label>
+          <input
+            id="field-targetRole"
+            type="text"
+            value={data.targetRole || ''}
+            onChange={(e) => {
+              const val = e.target.value;
+              updateData((prev) => ({
+                ...prev,
+                targetRole: val,
+                personal: { ...prev.personal, jobTitle: val },
+              }));
+            }}
+            placeholder="e.g., Software Engineer"
+            className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1F3864]"
+          />
+        </div>
 
-    const removeImage = () => {
-        updateData((prev) => ({
-            ...prev,
-            personal: {
-                ...prev.personal,
-                photo: null
-            }
-        }));
-    };
+        <div>
+          <label htmlFor="field-fullName" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            Full Name *
+          </label>
+          <input
+            id="field-fullName"
+            type="text"
+            autoComplete="name"
+            value={data.personal?.fullName || ''}
+            onChange={(e) => updatePersonal('fullName', e.target.value)}
+            placeholder="e.g., Aarav Sharma"
+            className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1F3864]"
+          />
+        </div>
 
-    // Handle section title edit
-    const startEditingTitle = (sectionId, currentTitle) => {
-        setEditingTitle(sectionId);
-        setTempTitle(currentTitle);
-    };
+        <div>
+          <label htmlFor="field-email" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            Email *
+          </label>
+          <input
+            id="field-email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            value={data.personal?.email || ''}
+            onChange={(e) => updatePersonal('email', e.target.value)}
+            placeholder="aarav@email.com"
+            className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1F3864]"
+          />
+        </div>
 
-    const saveTitle = (sectionId) => {
-        setSectionOrder(prev => prev.map(s =>
-            s.id === sectionId ? { ...s, title: tempTitle } : s
-        ));
-        setEditingTitle(null);
-    };
+        <div>
+          <label htmlFor="field-phone" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            Phone *
+          </label>
+          <input
+            id="field-phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            value={data.personal?.phone || ''}
+            onChange={(e) => updatePersonal('phone', e.target.value)}
+            placeholder="+91 98765 43210"
+            className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1F3864]"
+          />
+        </div>
 
-    const SectionHeader = ({ section }) => (
-        <div className="flex items-center gap-2 w-full">
-            {/* Drag Handle */}
-            {!section.isFixed && (
-                <div className="cursor-grab active:cursor-grabbing p-1 text-gray-400 hover:text-gray-600">
-                    <GripVertical className="w-4 h-4" />
+        <div>
+          <label htmlFor="field-address" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            City & State / Country
+          </label>
+          <input
+            id="field-address"
+            type="text"
+            autoComplete="address-level2"
+            value={data.personal?.address || ''}
+            onChange={(e) => updatePersonal('address', e.target.value)}
+            placeholder="Bengaluru, Karnataka"
+            className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1F3864]"
+          />
+          <p className="text-[11px] text-slate-500 mt-1">City + state is enough — avoid full street addresses or DOB.</p>
+        </div>
+
+        <div className="sm:col-span-2">
+          <label htmlFor="field-website" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            LinkedIn / Portfolio URL
+          </label>
+          <input
+            id="field-website"
+            type="url"
+            inputMode="url"
+            value={data.personal?.website || ''}
+            onChange={(e) => updatePersonal('website', e.target.value)}
+            placeholder="linkedin.com/in/your-profile"
+            className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1F3864]"
+          />
+        </div>
+
+        {isVisualTemplate && (
+          <div className="sm:col-span-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Profile Photo (Visual templates only)
+            </label>
+            <div className="flex items-center gap-3">
+              <label className="inline-flex items-center gap-2 px-3 py-2 min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                <ImageIcon className="w-4 h-4" />
+                {data.personal?.photo ? 'Change photo' : 'Upload photo'}
+                <input type="file" accept="image/*" onChange={handlePhotoUpload} className="sr-only" />
+              </label>
+              {data.personal?.photo && (
+                <button
+                  type="button"
+                  onClick={() => updatePersonal('photo', null)}
+                  className="text-xs text-red-600 hover:underline min-h-[44px] px-2"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const renderSectionContent = (sectionId) => {
+    switch (sectionId) {
+      case 'summary': {
+        const len = (data.personal?.summary || '').trim().length;
+        return (
+          <div id="section-summary" className="space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label htmlFor="field-summary" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Professional Summary (150–400 chars recommended)
+              </label>
+              <button
+                type="button"
+                onClick={() => requestAiHelp('summary')}
+                disabled={aiLoading === 'summary-main'}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1F3864] text-white text-xs font-semibold hover:bg-[#16294a] disabled:opacity-60 min-h-[36px]"
+              >
+                {aiLoading === 'summary-main' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                Improve with AI
+              </button>
+            </div>
+            <textarea
+              id="field-summary"
+              rows={4}
+              value={data.personal?.summary || ''}
+              onChange={(e) => updatePersonal('summary', e.target.value)}
+              placeholder="Summarize your role, core skills, and 1–2 measurable achievements without using 'I' or 'my'."
+              className="w-full p-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1F3864]"
+            />
+            <div className="flex items-center justify-between text-xs">
+              <span className={len >= 150 && len <= 400 ? 'text-emerald-600 font-medium' : 'text-amber-600'}>
+                {len} / 400 characters {len < 150 ? '(aim for at least 150)' : len > 400 ? '(trim under 400)' : '(ideal length)'}
+              </span>
+            </div>
+            {aiSuggestion?.target === 'summary' && (
+              <div className="rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 p-3 space-y-2">
+                <p className="text-xs font-semibold text-[#1F3864] dark:text-blue-300">AI Suggestion (edit before accepting)</p>
+                <textarea
+                  rows={3}
+                  value={aiSuggestion.text}
+                  onChange={(e) => setAiSuggestion({ ...aiSuggestion, text: e.target.value })}
+                  className="w-full p-2 rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={applyAiSuggestion}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1F3864] text-white text-xs font-semibold min-h-[36px]"
+                  >
+                    <Check className="w-3.5 h-3.5" /> Accept
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAiSuggestion(null)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium min-h-[36px]"
+                  >
+                    <X className="w-3.5 h-3.5" /> Dismiss
+                  </button>
                 </div>
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      case 'experience': {
+        const items = data.experience || [];
+        return (
+          <div id="section-experience" className="space-y-4">
+            {items.map((exp, idx) => {
+              const bullets = parseBullets(exp.description);
+              const unquantifiedCount = bullets.filter((b) => !/\d/.test(b)).length;
+              return (
+                <div key={idx} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                      Experience #{idx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeArrayItem('experience', idx)}
+                      aria-label={`Remove experience ${idx + 1}`}
+                      className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline min-h-[36px] px-2"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Remove
+                    </button>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Job Title</label>
+                      <input
+                        type="text"
+                        value={exp.position || ''}
+                        onChange={(e) => updateArrayItem('experience', idx, 'position', e.target.value)}
+                        placeholder="Software Engineer Intern"
+                        className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Company</label>
+                      <input
+                        type="text"
+                        value={exp.company || ''}
+                        onChange={(e) => updateArrayItem('experience', idx, 'company', e.target.value)}
+                        placeholder="FinStack Technologies"
+                        className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Location</label>
+                      <input
+                        type="text"
+                        value={exp.location || ''}
+                        onChange={(e) => updateArrayItem('experience', idx, 'location', e.target.value)}
+                        placeholder="Bengaluru, Karnataka"
+                        className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Dates (Mon YYYY – Mon YYYY)
+                      </label>
+                      <input
+                        type="text"
+                        value={exp.duration || ''}
+                        onChange={(e) => updateArrayItem('experience', idx, 'duration', e.target.value)}
+                        placeholder="Jan 2024 – Present"
+                        className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
+                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Achievement Bullets (3–6 bullets, 40–200 chars each)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => requestAiHelp('experience', idx)}
+                        disabled={aiLoading === `experience-${idx}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1F3864] text-white text-xs font-semibold min-h-[32px]"
+                      >
+                        {aiLoading === `experience-${idx}` ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                        Generate bullets
+                      </button>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={exp.description || ''}
+                      onChange={(e) => updateArrayItem('experience', idx, 'description', e.target.value)}
+                      placeholder="• Built 8 reusable React components, reducing page load time by 35%"
+                      className="w-full p-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                    />
+                    <div className="mt-2 space-y-1.5">
+                      <p className="text-[11px] text-slate-500">
+                        Tip: Start with a strong action verb. Click to insert:
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {QUICK_VERBS.map((v) => (
+                          <button
+                            key={v}
+                            type="button"
+                            onClick={() => insertVerbIntoExperience(idx, v)}
+                            className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-[#1F3864]"
+                          >
+                            + {v}
+                          </button>
+                        ))}
+                      </div>
+                      {bullets.length > 0 && unquantifiedCount > 0 && (
+                        <p className="text-[11px] text-amber-600">
+                          {unquantifiedCount} bullet{unquantifiedCount > 1 ? 's' : ''} have no number — add a result: %, ₹, time saved, or users.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {aiSuggestion?.target === 'experience' && aiSuggestion.index === idx && (
+                    <div className="rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 p-3 space-y-2">
+                      <p className="text-xs font-semibold text-[#1F3864] dark:text-blue-300">AI Bullet Suggestions</p>
+                      <textarea
+                        rows={4}
+                        value={aiSuggestion.text}
+                        onChange={(e) => setAiSuggestion({ ...aiSuggestion, text: e.target.value })}
+                        className="w-full p-2 rounded-lg border border-blue-200 bg-white dark:bg-slate-900 text-xs"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={applyAiSuggestion}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1F3864] text-white text-xs font-semibold min-h-[36px]"
+                        >
+                          <Check className="w-3.5 h-3.5" /> Accept
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAiSuggestion(null)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium min-h-[36px]"
+                        >
+                          <X className="w-3.5 h-3.5" /> Dismiss
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => addArrayItem('experience', { position: '', company: '', location: '', duration: '', description: '' })}
+              className="w-full min-h-[44px] py-2.5 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 text-sm font-semibold text-[#1F3864] dark:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2"
+            >
+              <Plus className="w-4 h-4" /> Add Work Experience
+            </button>
+          </div>
+        );
+      }
+
+      case 'skills': {
+        const skills = data.skills || [];
+        const suggestions = getSuggestedSkills(data.targetRole || data.personal?.jobTitle, jdMissingKeywords).filter(
+          (s) => !skills.some((ex) => ex.toLowerCase() === s.toLowerCase())
+        );
+
+        return (
+          <div id="section-skills" className="space-y-3">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={skillInput}
+                onChange={(e) => setSkillInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ',') {
+                    e.preventDefault();
+                    addSkill(skillInput);
+                    setSkillInput('');
+                  }
+                }}
+                placeholder="Type a skill and press Enter (e.g. React, SQL)"
+                aria-label="Add skill"
+                className="flex-1 min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  addSkill(skillInput);
+                  setSkillInput('');
+                }}
+                className="px-4 min-h-[44px] rounded-lg bg-[#1F3864] text-white text-sm font-semibold hover:bg-[#16294a]"
+              >
+                Add
+              </button>
+            </div>
+
+            {skills.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {skills.map((skill, idx) => (
+                  <span
+                    key={idx}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-900 dark:text-slate-100"
+                  >
+                    {skill}
+                    <button
+                      type="button"
+                      onClick={() => removeSkill(idx)}
+                      aria-label={`Remove ${skill}`}
+                      className="text-slate-500 hover:text-red-600"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
             )}
 
+            {suggestions.length > 0 && (
+              <div className="pt-2">
+                <p className="text-xs font-medium text-slate-500 mb-1.5">Suggested for your role & JD (click to add):</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {suggestions.slice(0, 10).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => addSkill(s)}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 hover:border-[#1F3864] hover:text-[#1F3864] min-h-[32px]"
+                    >
+                      + {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      case 'education': {
+        const items = data.education || [];
+        return (
+          <div id="section-education" className="space-y-4">
+            {items.map((edu, idx) => (
+              <div key={idx} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-4 space-y-3">
+                <div className="flex justify-between items-center">
+                  <span className="text-xs font-bold uppercase text-slate-500">Education #{idx + 1}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeArrayItem('education', idx)}
+                    className="text-xs text-red-600 hover:underline min-h-[36px] px-2 flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Remove
+                  </button>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Degree / Program</label>
+                    <input
+                      type="text"
+                      value={edu.degree || ''}
+                      onChange={(e) => updateArrayItem('education', idx, 'degree', e.target.value)}
+                      placeholder="B.Tech in Computer Science"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">School / University</label>
+                    <input
+                      type="text"
+                      value={edu.school || ''}
+                      onChange={(e) => updateArrayItem('education', idx, 'school', e.target.value)}
+                      placeholder="National Institute of Technology"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Dates (Mon YYYY – Mon YYYY)</label>
+                    <input
+                      type="text"
+                      value={edu.year || ''}
+                      onChange={(e) => updateArrayItem('education', idx, 'year', e.target.value)}
+                      placeholder="Aug 2020 – May 2024"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">GPA / Percentage (optional)</label>
+                    <input
+                      type="text"
+                      value={edu.gpa || ''}
+                      onChange={(e) => updateArrayItem('education', idx, 'gpa', e.target.value)}
+                      placeholder="8.7 / 10.0"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
             <button
-                onClick={() => toggleSection(section.id)}
-                className="flex-1 flex items-center justify-between p-3 bg-white border border-gray-200 rounded-lg hover:border-blue-300 transition-colors"
+              type="button"
+              onClick={() => addArrayItem('education', { degree: '', school: '', year: '', gpa: '' })}
+              className="w-full min-h-[44px] py-2.5 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 text-sm font-semibold text-[#1F3864] dark:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2"
             >
-                <div className="flex items-center gap-2">
-                    {editingTitle === section.id ? (
-                        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                            <input
-                                type="text"
-                                value={tempTitle}
-                                onChange={(e) => setTempTitle(e.target.value)}
-                                className="px-2 py-1 border border-blue-500 rounded text-sm font-semibold focus:outline-none"
-                                autoFocus
-                            />
-                            <span
-                                onClick={(e) => { e.stopPropagation(); saveTitle(section.id); }}
-                                className="p-1 text-green-600 hover:text-green-800 cursor-pointer"
-                            >
-                                <Check className="w-4 h-4" />
-                            </span>
-                        </div>
-                    ) : (
-                        <>
-                            <span className="font-semibold text-gray-700">{section.title}</span>
-                            {!section.isFixed && (
-                                <span
-                                    onClick={(e) => { e.stopPropagation(); startEditingTitle(section.id, section.title); }}
-                                    className="p-1 text-gray-400 hover:text-blue-600 opacity-0 group-hover:opacity-100 cursor-pointer"
-                                >
-                                    <Edit2 className="w-3 h-3" />
-                                </span>
-                            )}
-                        </>
-                    )}
-                </div>
-                {expandedSection === section.id ? (
-                    <ChevronUp className="w-5 h-5 text-gray-400" />
-                ) : (
-                    <ChevronDown className="w-5 h-5 text-gray-400" />
-                )}
+              <Plus className="w-4 h-4" /> Add Education
             </button>
-        </div>
-    );
+          </div>
+        );
+      }
 
-    const renderPersonalSection = () => (
-        <div className="p-4 bg-gray-50 rounded-lg border border-gray-100 space-y-4">
-            {/* Photo Upload */}
-            <div className="flex items-start gap-4">
-                <div className="flex-shrink-0">
-                    <div className="relative w-24 h-24 rounded-full bg-gray-200 overflow-hidden border-2 border-gray-300">
-                        {data.personal.photo ? (
-                            <>
-                                <img
-                                    src={data.personal.photo}
-                                    alt="Profile"
-                                    className="w-full h-full object-cover"
-                                />
-                                <button
-                                    onClick={removeImage}
-                                    className="absolute top-0 right-0 p-1 bg-red-500 text-white rounded-full transform translate-x-1/4 -translate-y-1/4"
-                                >
-                                    <X className="w-3 h-3" />
-                                </button>
-                            </>
-                        ) : (
-                            <button
-                                onClick={() => fileInputRef.current?.click()}
-                                className="w-full h-full flex flex-col items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
-                            >
-                                <Image className="w-8 h-8 mb-1" />
-                                <span className="text-xs">Add Photo</span>
-                            </button>
-                        )}
-                    </div>
+      case 'projects': {
+        const items = data.projects || [];
+        return (
+          <div id="section-projects" className="space-y-4">
+            {items.map((proj, idx) => (
+              <div key={idx} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-4 space-y-3">
+                <div className="flex justify-between items-center">
+                  <span className="text-xs font-bold uppercase text-slate-500">Project #{idx + 1}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeArrayItem('projects', idx)}
+                    className="text-xs text-red-600 hover:underline min-h-[36px] px-2 flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Remove
+                  </button>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Project Name</label>
                     <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={handleImageUpload}
-                        className="hidden"
+                      type="text"
+                      value={proj.name || ''}
+                      onChange={(e) => updateArrayItem('projects', idx, 'name', e.target.value)}
+                      placeholder="TrackFlow — Issue Tracker"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
                     />
-                </div>
-
-                <div className="flex-1 grid grid-cols-2 gap-4">
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
-                        <input
-                            type="text"
-                            value={data.personal.fullName}
-                            onChange={(e) => handleChange("personal", "fullName", e.target.value)}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                            placeholder="John Doe"
-                        />
-                    </div>
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Job Title</label>
-                        <input
-                            type="text"
-                            value={data.personal.jobTitle}
-                            onChange={(e) => handleChange("personal", "jobTitle", e.target.value)}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                            placeholder="Software Engineer"
-                        />
-                    </div>
-                </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tech Stack / Role</label>
                     <input
-                        type="email"
-                        value={data.personal.email}
-                        onChange={(e) => handleChange("personal", "email", e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        placeholder="john@example.com"
+                      type="text"
+                      value={proj.role || ''}
+                      onChange={(e) => updateArrayItem('projects', idx, 'role', e.target.value)}
+                      placeholder="React, Node.js, PostgreSQL"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
                     />
-                </div>
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Dates (Mon YYYY)</label>
                     <input
-                        type="tel"
-                        value={data.personal.phone}
-                        onChange={(e) => handleChange("personal", "phone", e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        placeholder="+1 234 567 890"
+                      type="text"
+                      value={proj.year || ''}
+                      onChange={(e) => updateArrayItem('projects', idx, 'year', e.target.value)}
+                      placeholder="Feb 2024 – Apr 2024"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
                     />
-                </div>
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Website</label>
-                    <input
-                        type="text"
-                        value={data.personal.website || ""}
-                        onChange={(e) => handleChange("personal", "website", e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        placeholder="www.yoursite.com"
-                    />
-                </div>
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
-                    <input
-                        type="text"
-                        value={data.personal.address || ""}
-                        onChange={(e) => handleChange("personal", "address", e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        placeholder="City, Country"
-                    />
-                </div>
-                <div className="col-span-2">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Summary / Career Objective</label>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Description / Impact</label>
                     <textarea
-                        value={data.personal.summary}
-                        onChange={(e) => handleChange("personal", "summary", e.target.value)}
-                        rows={3}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        placeholder="Brief professional summary..."
+                      rows={3}
+                      value={proj.description || ''}
+                      onChange={(e) => updateArrayItem('projects', idx, 'description', e.target.value)}
+                      placeholder="Built a Kanban tracker handling 500+ concurrent events."
+                      className="w-full p-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
                     />
+                  </div>
                 </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => addArrayItem('projects', { name: '', role: '', year: '', description: '' })}
+              className="w-full min-h-[44px] py-2.5 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 text-sm font-semibold text-[#1F3864] dark:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2"
+            >
+              <Plus className="w-4 h-4" /> Add Project
+            </button>
+          </div>
+        );
+      }
+
+      case 'certifications': {
+        const items = data.certifications || [];
+        return (
+          <div id="section-certifications" className="space-y-3">
+            {items.map((cert, idx) => (
+              <div key={idx} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-3 grid sm:grid-cols-3 gap-2.5 items-end">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Certification</label>
+                  <input
+                    type="text"
+                    value={cert.name || ''}
+                    onChange={(e) => updateArrayItem('certifications', idx, 'name', e.target.value)}
+                    placeholder="AWS Cloud Practitioner"
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Issuer</label>
+                  <input
+                    type="text"
+                    value={cert.issuer || ''}
+                    onChange={(e) => updateArrayItem('certifications', idx, 'issuer', e.target.value)}
+                    placeholder="Amazon Web Services"
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <div className="flex-1">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Date</label>
+                    <input
+                      type="text"
+                      value={cert.year || ''}
+                      onChange={(e) => updateArrayItem('certifications', idx, 'year', e.target.value)}
+                      placeholder="Mar 2024"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeArrayItem('certifications', idx)}
+                    aria-label="Remove certification"
+                    className="min-h-[44px] px-2.5 text-red-600 hover:bg-red-50 rounded-lg"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => addArrayItem('certifications', { name: '', issuer: '', year: '' })}
+              className="w-full min-h-[44px] py-2 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 text-sm font-semibold text-[#1F3864] dark:text-blue-400 flex items-center justify-center gap-2"
+            >
+              <Plus className="w-4 h-4" /> Add Certification
+            </button>
+          </div>
+        );
+      }
+
+      case 'languages': {
+        const items = data.languages || [];
+        return (
+          <div id="section-languages" className="space-y-3">
+            {items.map((lang, idx) => (
+              <div key={idx} className="flex gap-2 items-center">
+                <input
+                  type="text"
+                  value={lang.name || ''}
+                  onChange={(e) => updateArrayItem('languages', idx, 'name', e.target.value)}
+                  placeholder="English"
+                  className="flex-1 min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+                <input
+                  type="text"
+                  value={lang.proficiency || ''}
+                  onChange={(e) => updateArrayItem('languages', idx, 'proficiency', e.target.value)}
+                  placeholder="Fluent / Native"
+                  className="flex-1 min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => removeArrayItem('languages', idx)}
+                  aria-label="Remove language"
+                  className="min-h-[44px] px-2.5 text-red-600 hover:bg-red-50 rounded-lg"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => addArrayItem('languages', { name: '', proficiency: '' })}
+              className="w-full min-h-[44px] py-2 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 text-sm font-semibold text-[#1F3864] dark:text-blue-400 flex items-center justify-center gap-2"
+            >
+              <Plus className="w-4 h-4" /> Add Language
+            </button>
+          </div>
+        );
+      }
+
+      case 'awards': {
+        const items = data.awards || [];
+        return (
+          <div id="section-awards" className="space-y-3">
+            {items.map((award, idx) => (
+              <div key={idx} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-3 grid sm:grid-cols-3 gap-2.5 items-end">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Award Title</label>
+                  <input
+                    type="text"
+                    value={award.title || ''}
+                    onChange={(e) => updateArrayItem('awards', idx, 'title', e.target.value)}
+                    placeholder="Smart India Hackathon Finalist"
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Issuer</label>
+                  <input
+                    type="text"
+                    value={award.issuer || ''}
+                    onChange={(e) => updateArrayItem('awards', idx, 'issuer', e.target.value)}
+                    placeholder="Ministry of Education"
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <div className="flex-1">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Date</label>
+                    <input
+                      type="text"
+                      value={award.year || ''}
+                      onChange={(e) => updateArrayItem('awards', idx, 'year', e.target.value)}
+                      placeholder="Dec 2023"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeArrayItem('awards', idx)}
+                    aria-label="Remove award"
+                    className="min-h-[44px] px-2.5 text-red-600 hover:bg-red-50 rounded-lg"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => addArrayItem('awards', { title: '', issuer: '', year: '' })}
+              className="w-full min-h-[44px] py-2 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 text-sm font-semibold text-[#1F3864] dark:text-blue-400 flex items-center justify-center gap-2"
+            >
+              <Plus className="w-4 h-4" /> Add Award
+            </button>
+          </div>
+        );
+      }
+
+      default:
+        return null;
+    }
+  };
+
+  // Mobile wizard single-step mode
+  if (wizardStepId) {
+    if (wizardStepId === 'personal') {
+      return renderPersonalSection();
+    }
+    if (wizardStepId === 'more') {
+      return (
+        <div className="space-y-6">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2">Certifications</h3>
+            {renderSectionContent('certifications')}
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2">Languages</h3>
+            {renderSectionContent('languages')}
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2">Awards</h3>
+            {renderSectionContent('awards')}
+          </div>
+        </div>
+      );
+    }
+    return renderSectionContent(wizardStepId);
+  }
+
+  return (
+    <div className="space-y-3">
+      {/* Fixed Personal Information Card */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => onSelectSection(activeSection === 'personal' ? null : 'personal')}
+          className="w-full flex items-center justify-between px-4 py-3.5 text-left min-h-[48px]"
+        >
+          <span className="font-bold text-sm text-slate-900 dark:text-white">Personal Information & Target Role</span>
+          {activeSection === 'personal' ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
+        </button>
+        {activeSection === 'personal' && (
+          <div className="px-4 pb-4 pt-1 border-t border-slate-100 dark:border-slate-800">
+            {renderPersonalSection()}
+          </div>
+        )}
+      </div>
+
+      {/* Note about standard headings */}
+      <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800/70 text-[11px] text-slate-600 dark:text-slate-300">
+        <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#1F3864] dark:text-blue-400" />
+        <span>
+          Custom section labels here are for your reference — exports always use standard ATS headings (e.g. Work Experience) to protect your ATS score.
+        </span>
+      </div>
+
+      {/* Reorderable Sections */}
+      {sectionOrder.map((sectionId, idx) => {
+        const isOpen = activeSection === sectionId;
+        const customTitle = data.sectionTitles?.[sectionId] || STANDARD_HEADINGS[sectionId];
+
+        return (
+          <div
+            key={sectionId}
+            className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden"
+          >
+            <div className="flex items-center justify-between px-4 py-2.5 gap-2">
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                {editingTitleId === sectionId ? (
+                  <div className="flex items-center gap-1.5 flex-1">
+                    <input
+                      type="text"
+                      value={tempTitle}
+                      onChange={(e) => setTempTitle(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && saveCustomTitle(sectionId)}
+                      className="px-2 py-1 text-sm border rounded-md w-full bg-white dark:bg-slate-950"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      onClick={() => saveCustomTitle(sectionId)}
+                      className="p-1.5 text-emerald-600"
+                      aria-label="Save title"
+                    >
+                      <Check className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection(isOpen ? null : sectionId)}
+                    className="flex items-center gap-2 text-left flex-1 min-h-[40px]"
+                  >
+                    <span className="font-bold text-sm text-slate-900 dark:text-white truncate">{customTitle}</span>
+                    {customTitle !== STANDARD_HEADINGS[sectionId] && (
+                      <span className="text-[10px] text-slate-400">(Exports as {STANDARD_HEADINGS[sectionId]})</span>
+                    )}
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingTitleId(sectionId);
+                    setTempTitle(customTitle);
+                  }}
+                  aria-label={`Rename ${customTitle}`}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => moveSection(sectionId, -1)}
+                  disabled={idx === 0}
+                  aria-label={`Move ${customTitle} up`}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 disabled:opacity-30 rounded"
+                >
+                  <ArrowUp className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => moveSection(sectionId, 1)}
+                  disabled={idx === sectionOrder.length - 1}
+                  aria-label={`Move ${customTitle} down`}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 disabled:opacity-30 rounded"
+                >
+                  <ArrowDown className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectSection(isOpen ? null : sectionId)}
+                  aria-label={`Toggle ${customTitle}`}
+                  className="p-1.5 text-slate-500"
+                >
+                  {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
-        </div>
-    );
 
-    const renderExperienceSection = () => (
-        <div className="p-4 bg-gray-50 rounded-lg border border-gray-100 space-y-4">
-            {data.experience.map((exp, index) => (
-                <div key={index} className="p-4 bg-white rounded border border-gray-200 relative group">
-                    <button
-                        onClick={() => removeItem("experience", index)}
-                        className="absolute top-2 right-2 p-1 text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                        <Trash2 className="w-4 h-4" />
-                    </button>
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Company</label>
-                            <input
-                                type="text"
-                                value={exp.company}
-                                onChange={(e) => handleArrayChange("experience", index, "company", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Position</label>
-                            <input
-                                type="text"
-                                value={exp.position}
-                                onChange={(e) => handleArrayChange("experience", index, "position", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Duration</label>
-                            <input
-                                type="text"
-                                value={exp.duration}
-                                onChange={(e) => handleArrayChange("experience", index, "duration", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                                placeholder="2020 - Present"
-                            />
-                        </div>
-                        <div className="col-span-2">
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
-                            <textarea
-                                value={exp.description}
-                                onChange={(e) => handleArrayChange("experience", index, "description", e.target.value)}
-                                rows={3}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                                placeholder="• Key achievement 1&#10;• Key achievement 2"
-                            />
-                        </div>
-                    </div>
-                </div>
-            ))}
-            <button
-                onClick={() => addItem("experience", { company: "", position: "", duration: "", description: "" })}
-                className="w-full py-2 flex items-center justify-center gap-2 text-blue-600 border border-dashed border-blue-300 rounded-lg hover:bg-blue-50 transition-colors"
-            >
-                <Plus className="w-4 h-4" /> Add Experience
-            </button>
-        </div>
-    );
-
-    const renderEducationSection = () => (
-        <div className="p-4 bg-gray-50 rounded-lg border border-gray-100 space-y-4">
-            {data.education.map((edu, index) => (
-                <div key={index} className="p-4 bg-white rounded border border-gray-200 relative group">
-                    <button
-                        onClick={() => removeItem("education", index)}
-                        className="absolute top-2 right-2 p-1 text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                        <Trash2 className="w-4 h-4" />
-                    </button>
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">School/University</label>
-                            <input
-                                type="text"
-                                value={edu.school}
-                                onChange={(e) => handleArrayChange("education", index, "school", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Degree</label>
-                            <input
-                                type="text"
-                                value={edu.degree}
-                                onChange={(e) => handleArrayChange("education", index, "degree", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Year</label>
-                            <input
-                                type="text"
-                                value={edu.year}
-                                onChange={(e) => handleArrayChange("education", index, "year", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                                placeholder="2018 - 2022"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">GPA/Grade (Optional)</label>
-                            <input
-                                type="text"
-                                value={edu.gpa || ""}
-                                onChange={(e) => handleArrayChange("education", index, "gpa", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                                placeholder="3.8 / 4.0"
-                            />
-                        </div>
-                    </div>
-                </div>
-            ))}
-            <button
-                onClick={() => addItem("education", { school: "", degree: "", year: "", gpa: "" })}
-                className="w-full py-2 flex items-center justify-center gap-2 text-blue-600 border border-dashed border-blue-300 rounded-lg hover:bg-blue-50 transition-colors"
-            >
-                <Plus className="w-4 h-4" /> Add Education
-            </button>
-        </div>
-    );
-
-    const renderSkillsSection = () => (
-        <div className="p-4 bg-gray-50 rounded-lg border border-gray-100 space-y-4">
-            <div className="grid grid-cols-2 gap-2">
-                {data.skills.map((skill, index) => (
-                    <div key={index} className="flex gap-2">
-                        <input
-                            type="text"
-                            value={skill}
-                            onChange={(e) => {
-                                const newSkills = [...data.skills];
-                                newSkills[index] = e.target.value;
-                                updateData(prev => ({ ...prev, skills: newSkills }));
-                            }}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                            placeholder="Skill (e.g. React)"
-                        />
-                        <button
-                            onClick={() => {
-                                const newSkills = data.skills.filter((_, i) => i !== index);
-                                updateData(prev => ({ ...prev, skills: newSkills }));
-                            }}
-                            className="p-2 text-red-400 hover:text-red-600"
-                        >
-                            <Trash2 className="w-4 h-4" />
-                        </button>
-                    </div>
-                ))}
-            </div>
-            <button
-                onClick={() => updateData(prev => ({ ...prev, skills: [...prev.skills, ""] }))}
-                className="w-full py-2 flex items-center justify-center gap-2 text-blue-600 border border-dashed border-blue-300 rounded-lg hover:bg-blue-50 transition-colors"
-            >
-                <Plus className="w-4 h-4" /> Add Skill
-            </button>
-        </div>
-    );
-
-    const renderProjectsSection = () => (
-        <div className="p-4 bg-gray-50 rounded-lg border border-gray-100 space-y-4">
-            {data.projects.map((project, index) => (
-                <div key={index} className="p-4 bg-white rounded border border-gray-200 relative group">
-                    <button
-                        onClick={() => removeItem("projects", index)}
-                        className="absolute top-2 right-2 p-1 text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                        <Trash2 className="w-4 h-4" />
-                    </button>
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Project Name</label>
-                            <input
-                                type="text"
-                                value={project.name}
-                                onChange={(e) => handleArrayChange("projects", index, "name", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Year</label>
-                            <input
-                                type="text"
-                                value={project.year || ""}
-                                onChange={(e) => handleArrayChange("projects", index, "year", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                                placeholder="2023"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Role/Tech Stack</label>
-                            <input
-                                type="text"
-                                value={project.role}
-                                onChange={(e) => handleArrayChange("projects", index, "role", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                            />
-                        </div>
-                        <div className="col-span-2">
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
-                            <textarea
-                                value={project.description}
-                                onChange={(e) => handleArrayChange("projects", index, "description", e.target.value)}
-                                rows={2}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                            />
-                        </div>
-                    </div>
-                </div>
-            ))}
-            <button
-                onClick={() => addItem("projects", { name: "", role: "", description: "", year: "" })}
-                className="w-full py-2 flex items-center justify-center gap-2 text-blue-600 border border-dashed border-blue-300 rounded-lg hover:bg-blue-50 transition-colors"
-            >
-                <Plus className="w-4 h-4" /> Add Project
-            </button>
-        </div>
-    );
-
-    const renderCertificationsSection = () => (
-        <div className="p-4 bg-gray-50 rounded-lg border border-gray-100 space-y-4">
-            {data.certifications.map((cert, index) => (
-                <div key={index} className="p-4 bg-white rounded border border-gray-200 relative group">
-                    <button
-                        onClick={() => removeItem("certifications", index)}
-                        className="absolute top-2 right-2 p-1 text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                        <Trash2 className="w-4 h-4" />
-                    </button>
-                    <div className="grid grid-cols-3 gap-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Name</label>
-                            <input
-                                type="text"
-                                value={cert.name}
-                                onChange={(e) => handleArrayChange("certifications", index, "name", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Issuer</label>
-                            <input
-                                type="text"
-                                value={cert.issuer}
-                                onChange={(e) => handleArrayChange("certifications", index, "issuer", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Year</label>
-                            <input
-                                type="text"
-                                value={cert.year}
-                                onChange={(e) => handleArrayChange("certifications", index, "year", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                            />
-                        </div>
-                    </div>
-                </div>
-            ))}
-            <button
-                onClick={() => addItem("certifications", { name: "", issuer: "", year: "" })}
-                className="w-full py-2 flex items-center justify-center gap-2 text-blue-600 border border-dashed border-blue-300 rounded-lg hover:bg-blue-50 transition-colors"
-            >
-                <Plus className="w-4 h-4" /> Add Certification
-            </button>
-        </div>
-    );
-
-    const renderSectionContent = (sectionId) => {
-        switch (sectionId) {
-            case "personal":
-                return renderPersonalSection();
-            case "experience":
-                return renderExperienceSection();
-            case "education":
-                return renderEducationSection();
-            case "skills":
-                return renderSkillsSection();
-            case "projects":
-                return renderProjectsSection();
-            case "certifications":
-                return renderCertificationsSection();
-            default:
-                return null;
-        }
-    };
-
-    return (
-        <div className="space-y-3">
-            {/* Tip for drag and drop */}
-            <div className="text-xs text-gray-500 flex items-center gap-2 px-2">
-                <GripVertical className="w-3 h-3" />
-                <span>Drag sections to reorder. Click section title to edit name.</span>
-            </div>
-
-            <Reorder.Group
-                axis="y"
-                values={sectionOrder}
-                onReorder={setSectionOrder}
-                className="space-y-3"
-            >
-                {sectionOrder.map((section) => (
-                    <Reorder.Item
-                        key={section.id}
-                        value={section}
-                        className="group"
-                        dragListener={!section.isFixed}
-                    >
-                        <div className="space-y-2">
-                            <SectionHeader section={section} />
-                            <AnimatePresence>
-                                {expandedSection === section.id && (
-                                    <motion.div
-                                        initial={{ height: 0, opacity: 0 }}
-                                        animate={{ height: "auto", opacity: 1 }}
-                                        exit={{ height: 0, opacity: 0 }}
-                                        className="overflow-hidden"
-                                    >
-                                        {renderSectionContent(section.id)}
-                                    </motion.div>
-                                )}
-                            </AnimatePresence>
-                        </div>
-                    </Reorder.Item>
-                ))}
-            </Reorder.Group>
-        </div>
-    );
+            {isOpen && (
+              <div className="px-4 pb-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+                {renderSectionContent(sectionId)}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
